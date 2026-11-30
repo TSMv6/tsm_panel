@@ -9,12 +9,13 @@ overall, by facility type, and by volume group (%RMSE, %error, correlation).
 Pure Python (pandas + openpyxl). It reports progress through the `log` callback
 (the panel History box + log file) and never opens a console window.
 
-Counts in the GeoMaster are bidirectional, while the loaded CSV has one row per
-directed link, so volumes are summed over BOTH directions of each (A,B) pair and
-compared to the single two-way count. That assumption is recorded on the Notes
-sheet of the workbook.
+Each directed link is compared as-is (count on the link vs that link's assigned
+volume); there is no two-way folding. Every counted link is listed; the stats
+use links whose count and assigned volume both exceed MIN_STATS_VOL.
 """
 import os
+
+MIN_STATS_VOL = 100.0
 
 # (lower, upper) ground-count groups for the by-volume-group breakdown.
 _VOLUME_GROUPS = [
@@ -68,7 +69,7 @@ def _stats_row(label, a, c):
     mean_c = sc / n if n else 0.0
     return {
         "Group": label,
-        "N (count locations)": n,
+        "N (links)": n,
         "Total Count": round(sc),
         "Total Assigned": round(sa),
         "Assigned/Count": round(sa / sc, 4) if sc else 0.0,
@@ -112,70 +113,86 @@ def write_validation_xlsx(csv_path, xlsx_path, count_field=None,
     log("[validation] count='%s'  assigned='%s'  facility='%s'"
         % (count_col, assigned_col, facility_col or "(none)"))
 
-    # Fold the two directed rows of each (A,B) pair into one two-way record:
-    # assigned summed, count taken once (bidirectional), facility kept.
-    a = pd.to_numeric(df[a_col], errors="coerce")
-    b = pd.to_numeric(df[b_col], errors="coerce")
+    # One row per DIRECTED link, exactly as on the link layer: no two-way
+    # folding of volumes or counts, so each link's count is compared with that
+    # link's own assigned volume and can be checked link by link.
     df = df.assign(
-        _lo=np.minimum(a, b), _hi=np.maximum(a, b),
+        _a=pd.to_numeric(df[a_col], errors="coerce"),
+        _b=pd.to_numeric(df[b_col], errors="coerce"),
         _asg=pd.to_numeric(df[assigned_col], errors="coerce").fillna(0.0),
         _cnt=pd.to_numeric(df[count_col], errors="coerce").fillna(0.0),
     )
-    agg = {"_asg": "sum", "_cnt": "max"}
-    if facility_col:
-        agg[facility_col] = "first"
-    tw = df.groupby(["_lo", "_hi"], as_index=False).agg(agg)
-
-    counted = tw[tw["_cnt"] > 0].copy()
+    counted = df[df["_cnt"] > 0].copy()
     if counted.empty:
         raise RuntimeError("count field '%s' has no positive counts -- nothing to validate"
                            % count_col)
-    log("[validation] %d two-way counted locations" % len(counted))
+    # Stats use links with both count and assigned volume above MIN_STATS_VOL;
+    # every counted link is still listed on the Counted_Links sheet.
+    counted["_use"] = (counted["_cnt"] > MIN_STATS_VOL) & (counted["_asg"] > MIN_STATS_VOL)
+    used = counted[counted["_use"]]
+    log("[validation] %d counted links; %d with count and volume > %g used in stats"
+        % (len(counted), len(used), MIN_STATS_VOL))
+    if used.empty:
+        raise RuntimeError("no link has both count and assigned volume above %g" % MIN_STATS_VOL)
 
-    asg = counted["_asg"].to_numpy(float)
-    cnt = counted["_cnt"].to_numpy(float)
+    asg = used["_asg"].to_numpy(float)
+    cnt = used["_cnt"].to_numpy(float)
 
-    # ---- Summary sheet --------------------------------------------------------
-    overall = _stats_row("ALL counted links", asg, cnt)
-    corr = float(np.corrcoef(asg, cnt)[0, 1]) if len(asg) > 1 else 0.0
-    overall["R"] = round(corr, 4)
-    overall["R2"] = round(corr * corr, 4)
-    summary_df = pd.DataFrame([overall])
+    def _with_r(row, a_, c_):
+        corr = float(np.corrcoef(a_, c_)[0, 1]) if len(a_) > 1 else 0.0
+        row["R"] = round(corr, 4)
+        row["R2"] = round(corr * corr, 4)
+        return row
+
+    # ---- Summary sheet: ALL, and ALL without the 0-5,000 count group ----------
+    lo_cut = _VOLUME_GROUPS[0][1]
+    hi_m = cnt > lo_cut          # groups are (lo, hi], as in summarize.exe
+    summary_rows = [_with_r(_stats_row("ALL", asg, cnt), asg, cnt)]
+    if hi_m.any():
+        summary_rows.append(_with_r(_stats_row("ALL excl. %s group" % _group_label(*_VOLUME_GROUPS[0]),
+                                               asg[hi_m], cnt[hi_m]), asg[hi_m], cnt[hi_m]))
+    summary_df = pd.DataFrame(summary_rows)
 
     # ---- By facility type -----------------------------------------------------
     fac_rows = []
     if facility_col:
-        for fac, g in counted.groupby(facility_col):
-            fac_rows.append(_stats_row(str(fac), g["_asg"].to_numpy(float),
+        fac = used[facility_col].fillna("(blank)").astype(str)
+        for name, g in used.groupby(fac):
+            fac_rows.append(_stats_row(name, g["_asg"].to_numpy(float),
                                        g["_cnt"].to_numpy(float)))
     fac_df = pd.DataFrame(fac_rows) if fac_rows else pd.DataFrame(
         [{"Group": "(no facility column)"}])
 
-    # ---- By volume group ------------------------------------------------------
+    # ---- By volume group (of the count) ---------------------------------------
     vol_rows = []
     for lo, hi in _VOLUME_GROUPS:
-        m = (cnt >= lo) & (cnt < hi)
+        m = (cnt > lo) & (cnt <= hi)
         if m.any():
             vol_rows.append(_stats_row(_group_label(lo, hi), asg[m], cnt[m]))
     vol_df = pd.DataFrame(vol_rows) if vol_rows else pd.DataFrame(
         [{"Group": "(none)"}])
 
-    # ---- Per-location detail (for scatter plots) ------------------------------
-    detail_cols = {"A_node": counted["_lo"].astype("Int64"),
-                   "B_node": counted["_hi"].astype("Int64"),
-                   "Count": counted["_cnt"].round().astype("Int64"),
-                   "Assigned": counted["_asg"].round().astype("Int64")}
+    # ---- Every counted link (for scatter plots / link-by-link checks) ---------
+    detail_cols = {"A": counted["_a"].astype("Int64"),
+                   "B": counted["_b"].astype("Int64")}
     if facility_col:
         detail_cols["Facility"] = counted[facility_col].astype(str)
+    detail_cols["Count"] = counted["_cnt"].round().astype("Int64")
+    detail_cols["Assigned"] = counted["_asg"].round().astype("Int64")
     detail_df = pd.DataFrame(detail_cols)
     detail_df["Diff"] = detail_df["Assigned"] - detail_df["Count"]
+    detail_df["In_Stats"] = counted["_use"].map({True: "Y", False: "N"})
 
     notes_df = pd.DataFrame({"Notes": [
         "Source CSV: %s" % csv_path,
         "Count column: %s   Assigned column: %s" % (count_col, assigned_col),
-        "Volumes are summed over BOTH directions of each (A,B) pair and compared",
-        "to the single bidirectional ground count.",
-        "%% RMSE = RMSE / mean(count) x 100, over the counted locations in the group.",
+        "One row per directed link: no two-way folding of volumes or counts.",
+        "Counted_Links lists every link with count > 0 (%d links)." % len(counted),
+        "Stats use links with count > %g AND assigned volume > %g (%d links; In_Stats = Y)."
+        % (MIN_STATS_VOL, MIN_STATS_VOL, len(used)),
+        "Summary row 2 drops the %s count group to show the effect of low-volume links."
+        % _group_label(*_VOLUME_GROUPS[0]),
+        "%% RMSE = RMSE / mean(count) x 100, over the links in the group.",
         "%% Error = (total assigned - total count) / total count x 100.",
     ]})
 
@@ -197,6 +214,6 @@ def write_validation_xlsx(csv_path, xlsx_path, count_field=None,
         raise RuntimeError(
             "cannot write %s -- close it in Excel and re-run." % xlsx_path)
 
-    log("[validation] DONE -- %d locations, overall %%RMSE %.1f, R2 %.3f"
-        % (len(counted), overall["% RMSE"], overall["R2"]))
+    log("[validation] DONE -- %d counted links, %d in stats, overall %%RMSE %.1f, R2 %.3f"
+        % (len(counted), len(used), summary_rows[0]["% RMSE"], summary_rows[0]["R2"]))
     return len(counted)

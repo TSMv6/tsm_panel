@@ -394,7 +394,7 @@ class Summary_Dialog(QDialog, Ui_QDailog_LoadedNetwork):
             n = write_validation_xlsx(daily_csv, xlsx_path, count_field=count_field, log=logf)
             QMessageBox.information(
                 self, "Validation Stats",
-                "Validation workbook written against count field %s (%d counted locations):\n%s"
+                "Validation workbook written against count field %s (%d counted links):\n%s"
                 % (count_field, n, xlsx_path))
         except Exception as ve:
             logf("Summarization: validation FAILED -- %s" % ve)
