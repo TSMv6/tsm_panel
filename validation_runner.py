@@ -17,6 +17,33 @@ import os
 
 MIN_STATS_VOL = 100.0
 
+# County tab: links with counts above this only.
+COUNTY_MIN_COUNT = 10000.0
+
+# County -> regional model (from PathSkim/data/zones_county_model_lookup.csv;
+# Broward is SERPM by zone majority). Counties not listed -> "non-MPO".
+_MODEL_COUNTIES = {
+    "SERPM": ["Broward", "Miami-Dade", "Palm Beach"],
+    "CFRPM": ["Brevard", "Flagler", "Lake", "Marion", "Orange", "Osceola",
+              "Seminole", "Sumter", "Volusia"],
+    "TBRPM": ["Citrus", "Hernando", "Hillsborough", "Pasco", "Pinellas"],
+    "D1RPM": ["Charlotte", "Collier", "DeSoto", "Glades", "Hardee", "Hendry",
+              "Highlands", "Lee", "Manatee", "Okeechobee", "Polk", "Sarasota"],
+    "TCRPM": ["Indian River", "Martin", "St. Lucie"],
+    "NERPM": ["Baker", "Clay", "Duval", "Nassau", "Putnam", "St. Johns"],
+    "NWFRPM": ["Bay", "Calhoun", "Escambia", "Franklin", "Gadsden", "Gulf", "Holmes",
+               "Jackson", "Jefferson", "Leon", "Liberty", "Okaloosa", "Santa Rosa",
+               "Wakulla", "Walton", "Washington"],
+    "Gainesville": ["Alachua"],
+}
+_COUNTY_MODEL = {c.lower(): m for m, cs in _MODEL_COUNTIES.items() for c in cs}
+
+
+def _model_of(county):
+    if county == "(none)":
+        return "(no county)"
+    return _COUNTY_MODEL.get(county.strip().lower(), "non-MPO")
+
 # (lower, upper) ground-count groups for the by-volume-group breakdown.
 _VOLUME_GROUPS = [
     (0, 5000), (5000, 10000), (10000, 20000),
@@ -67,6 +94,7 @@ def _stats_row(label, a, c):
     diff = a - c
     rmse = float(np.sqrt(np.mean(diff ** 2))) if n else 0.0
     mean_c = sc / n if n else 0.0
+    fit = _fit(a, c)
     return {
         "Group": label,
         "N (links)": n,
@@ -74,9 +102,34 @@ def _stats_row(label, a, c):
         "Total Assigned": round(sa),
         "Assigned/Count": round(sa / sc, 4) if sc else 0.0,
         "% Error": round((sa - sc) / sc * 100, 2) if sc else 0.0,
-        "RMSE": round(rmse, 1),
         "% RMSE": round(rmse / mean_c * 100, 2) if mean_c else 0.0,
+        "R2": round(fit[0], 4),          # fit through the origin (no constant)
     }
+
+
+def _fit(a, c):
+    """Regression of assigned (y) on count (x) through the origin (no constant):
+    y = b0*x, b0 = sum(xy)/sum(x^2), R2 = 1 - SSE/sum(y^2) (uncentered, the
+    standard through-origin R2). Returns (R2, b0)."""
+    import numpy as np
+    x = np.asarray(c, float); y = np.asarray(a, float)
+    if len(x) < 2:
+        return (0.0, 0.0)
+    xx = float((x * x).sum()); yy = float((y * y).sum())
+    b0 = float((x * y).sum()) / xx if xx > 0 else 0.0
+    r2_0 = 1.0 - float(((y - b0 * x) ** 2).sum()) / yy if yy > 0 else 0.0
+    return (r2_0, b0)
+
+
+# Overall rows appended at the bottom of every table: (label, count floor).
+# Groups are (lo, hi], so "excl. < 5,000" keeps counts > 5,000.
+_TOTALS = [("ALL", 0), ("ALL excl. counts <= 5,000", 5000),
+           ("ALL excl. counts <= 10,000", 10000)]
+
+
+def _total_rows(asg, cnt):
+    return [_stats_row(label, asg[cnt > floor], cnt[cnt > floor])
+            for label, floor in _TOTALS if (cnt > floor).any()]
 
 
 def write_validation_xlsx(csv_path, xlsx_path, count_field=None,
@@ -126,6 +179,16 @@ def write_validation_xlsx(csv_path, xlsx_path, count_field=None,
     if counted.empty:
         raise RuntimeError("count field '%s' has no positive counts -- nothing to validate"
                            % count_col)
+    # County of the link: from_county, else to_county; model region from county.
+    cty_cols = [c for c in ("from_county", "to_county") if c in counted.columns]
+    if cty_cols:
+        cty = counted[cty_cols[0]].astype("string").str.strip()
+        for c in cty_cols[1:]:
+            cty = cty.mask(cty.isna() | (cty == ""), counted[c].astype("string").str.strip())
+        counted["_county"] = cty.mask(cty.isna() | (cty == ""), "(none)").astype(str)
+        counted["_model"] = counted["_county"].map(_model_of)
+    else:
+        log("[validation] no from_county/to_county column: county and model-region tabs skipped")
     # Stats use links with both count and assigned volume above MIN_STATS_VOL;
     # every counted link is still listed on the Counted_Links sheet.
     counted["_use"] = (counted["_cnt"] > MIN_STATS_VOL) & (counted["_asg"] > MIN_STATS_VOL)
@@ -138,19 +201,8 @@ def write_validation_xlsx(csv_path, xlsx_path, count_field=None,
     asg = used["_asg"].to_numpy(float)
     cnt = used["_cnt"].to_numpy(float)
 
-    def _with_r(row, a_, c_):
-        corr = float(np.corrcoef(a_, c_)[0, 1]) if len(a_) > 1 else 0.0
-        row["R"] = round(corr, 4)
-        row["R2"] = round(corr * corr, 4)
-        return row
-
-    # ---- Summary sheet: ALL, and ALL without the 0-5,000 count group ----------
-    lo_cut = _VOLUME_GROUPS[0][1]
-    hi_m = cnt > lo_cut          # groups are (lo, hi], as in summarize.exe
-    summary_rows = [_with_r(_stats_row("ALL", asg, cnt), asg, cnt)]
-    if hi_m.any():
-        summary_rows.append(_with_r(_stats_row("ALL excl. %s group" % _group_label(*_VOLUME_GROUPS[0]),
-                                               asg[hi_m], cnt[hi_m]), asg[hi_m], cnt[hi_m]))
+    # ---- Summary sheet: ALL, ALL excl. counts <= 5,000, ALL excl. <= 10,000 --
+    summary_rows = _total_rows(asg, cnt)
     summary_df = pd.DataFrame(summary_rows)
 
     # ---- By facility type -----------------------------------------------------
@@ -160,6 +212,7 @@ def write_validation_xlsx(csv_path, xlsx_path, count_field=None,
         for name, g in used.groupby(fac):
             fac_rows.append(_stats_row(name, g["_asg"].to_numpy(float),
                                        g["_cnt"].to_numpy(float)))
+        fac_rows += _total_rows(asg, cnt)
     fac_df = pd.DataFrame(fac_rows) if fac_rows else pd.DataFrame(
         [{"Group": "(no facility column)"}])
 
@@ -169,14 +222,47 @@ def write_validation_xlsx(csv_path, xlsx_path, count_field=None,
         m = (cnt > lo) & (cnt <= hi)
         if m.any():
             vol_rows.append(_stats_row(_group_label(lo, hi), asg[m], cnt[m]))
+    vol_rows += _total_rows(asg, cnt)
     vol_df = pd.DataFrame(vol_rows) if vol_rows else pd.DataFrame(
         [{"Group": "(none)"}])
+
+    # ---- By county (counts > COUNTY_MIN_COUNT) and by model region ------------
+    def _grouped(frame, key, order=None):
+        rows = []
+        keys = order or sorted(frame[key].unique(), key=lambda k: (k.startswith("("), k))
+        for k in keys:
+            g = frame[frame[key] == k]
+            if len(g):
+                rows.append(_stats_row(k, g["_asg"].to_numpy(float), g["_cnt"].to_numpy(float)))
+        return rows
+
+    cty_df = mdl_df = None
+    if "_county" in used.columns:
+        big = used[used["_cnt"] > COUNTY_MIN_COUNT]
+        cty_rows = _grouped(big, "_county")
+        if len(big):
+            cty_rows.append(_stats_row("ALL counties (counts > {:,.0f})".format(COUNTY_MIN_COUNT),
+                                       big["_asg"].to_numpy(float), big["_cnt"].to_numpy(float)))
+        cty_df = pd.DataFrame(cty_rows) if cty_rows else pd.DataFrame(
+            [{"Group": "(no links with counts > {:,.0f})".format(COUNTY_MIN_COUNT)}])
+        cty_df = cty_df.rename(columns={"Group": "County"})
+        order = [m for m in _MODEL_COUNTIES] + ["non-MPO", "(no county)"]
+        mdl_rows = _grouped(big, "_model", [m for m in order if (big["_model"] == m).any()])
+        if len(big):
+            mdl_rows.append(_stats_row("ALL regions (counts > {:,.0f})".format(COUNTY_MIN_COUNT),
+                                       big["_asg"].to_numpy(float), big["_cnt"].to_numpy(float)))
+        mdl_df = pd.DataFrame(mdl_rows) if mdl_rows else pd.DataFrame(
+            [{"Group": "(no links with counts > {:,.0f})".format(COUNTY_MIN_COUNT)}])
+        mdl_df = mdl_df.rename(columns={"Group": "Model Region"})
 
     # ---- Every counted link (for scatter plots / link-by-link checks) ---------
     detail_cols = {"A": counted["_a"].astype("Int64"),
                    "B": counted["_b"].astype("Int64")}
     if facility_col:
         detail_cols["Facility"] = counted[facility_col].astype(str)
+    if "_county" in counted.columns:
+        detail_cols["County"] = counted["_county"]
+        detail_cols["Model Region"] = counted["_model"]
     detail_cols["Count"] = counted["_cnt"].round().astype("Int64")
     detail_cols["Assigned"] = counted["_asg"].round().astype("Int64")
     detail_df = pd.DataFrame(detail_cols)
@@ -190,10 +276,16 @@ def write_validation_xlsx(csv_path, xlsx_path, count_field=None,
         "Counted_Links lists every link with count > 0 (%d links)." % len(counted),
         "Stats use links with count > %g AND assigned volume > %g (%d links; In_Stats = Y)."
         % (MIN_STATS_VOL, MIN_STATS_VOL, len(used)),
-        "Summary row 2 drops the %s count group to show the effect of low-volume links."
-        % _group_label(*_VOLUME_GROUPS[0]),
-        "%% RMSE = RMSE / mean(count) x 100, over the links in the group.",
-        "%% Error = (total assigned - total count) / total count x 100.",
+        "Every table ends with three overall rows: ALL, ALL excl. counts <= 5,000 and",
+        "ALL excl. counts <= 10,000, to show how low-volume links move the metrics.",
+        "By_County_gt10k: links with counts > {:,.0f} only, by county (from_county, else"
+        " to_county).".format(COUNTY_MIN_COUNT),
+        "By_ModelRegion_gt10k: same links, by regional model from the county (SERPM, CFRPM,",
+        "TBRPM, D1RPM, TCRPM, NERPM, NWFRPM, Gainesville; other counties non-MPO).",
+        "% RMSE = RMSE / mean(count) x 100, over the links in the group.",
+        "% Error = (total assigned - total count) / total count x 100.",
+        "R2: least-squares fit through the origin (no constant), assigned = Slope x count;",
+        "R2 = 1 - sum((assigned - Slope x count)^2) / sum(assigned^2) (uncentered).",
     ]})
 
     # ---- Write workbook -------------------------------------------------------
@@ -203,6 +295,9 @@ def write_validation_xlsx(csv_path, xlsx_path, count_field=None,
             summary_df.to_excel(xw, sheet_name="Summary", index=False)
             fac_df.to_excel(xw, sheet_name="By_FacilityType", index=False)
             vol_df.to_excel(xw, sheet_name="By_VolumeGroup", index=False)
+            if cty_df is not None:
+                cty_df.to_excel(xw, sheet_name="By_County_gt10k", index=False)
+                mdl_df.to_excel(xw, sheet_name="By_ModelRegion_gt10k", index=False)
             detail_df.to_excel(xw, sheet_name="Counted_Links", index=False)
             notes_df.to_excel(xw, sheet_name="Notes", index=False)
             for ws in xw.book.worksheets:
