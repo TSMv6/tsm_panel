@@ -1,6 +1,6 @@
 [general]
 name=TSM Model Plugin
-version=3.00
+version=3.01
 date=2026-12-03
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
@@ -45,7 +45,7 @@ engine_eltod=(separate repo, not in TSMv6_Codebase)
 engine_netprep=netprep 28e1b0d 2026-11-19
 engine_agentanalysis=agentAnalysis ef4ceb2 2026-10-14
 engine_pathskim=PathSkim eb7c271 2026-10-09
-engine_utilities=utilities 03680e0 2026-12-02
+engine_utilities=utilities 3ac4be1 2026-12-03
 engine_skimconverter=SkimConverter 57c5f64 2026-05-25
 
 changelog=
@@ -61,6 +61,11 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.01 (2026-12-03): Static-assignment loaded network has no queue
+    columns. summarize.exe (utilities 3ac4be1) takes [output] queue = false
+    to drop QUE_hh / MAX_QUEUE / MAX_QUEUE_HR; run_summary sets it whenever
+    the input is an STA link_performance.csv (HyDRA post-run summary and the
+    Summarization dialog). DTA runs keep the queue columns.
     3.00 (2026-12-03): HyDRA static assignment (STA) writes a single
     link_performance.csv and no meso file (DTA keeps link_performance_
     macroDTA / mesoDTA / microDTA). The post-run loaded-network summary,

@@ -69,12 +69,16 @@ def run_volagg(link, vol, out_gpkg, subarea, resolution, periods=None,
 
 
 def run_summary(template, link, vol, out_gpkg, subarea, vol2=None, vol3=None,
-                include_speed_ff=True):
+                include_speed_ff=True, queue=None):
     """Fill `template` and run summarize.exe. The daily CSV path is derived from
     out_gpkg (.gpkg -> _daily.csv), matching the old R behavior. vol2/vol3 are
     the optional mesoDTA / microDTA link-performance CSVs (hydra template;
     their @INPUT2@/@INPUT3@ blocks vanish when unset). Returns the
-    subprocess.CompletedProcess."""
+    subprocess.CompletedProcess. queue (hydra template): False drops the
+    QUE_/MAX_QUEUE columns; None = auto -- off for a static-assignment run
+    (input named link_performance.csv), on for DTA."""
+    if queue is None:
+        queue = os.path.basename(vol or "").lower() != "link_performance.csv"
     settings = Config()
     plugin_dir = settings.get("plugin_dir")
     tpl_path = os.path.join(plugin_dir, "templates", template)
@@ -95,6 +99,7 @@ def run_summary(template, link, vol, out_gpkg, subarea, vol2=None, vol3=None,
             .replace("@LINK@", (link or "").replace("\\", "/"))
             .replace("@OUT_CSV@", out_csv)
             .replace("@OUT_GPKG@", out_gpkg)
+            .replace("@QUEUE@", "true" if queue else "false")
             .replace("@RENAME@", _rename(subarea, include_speed_ff)))
 
     ctl = os.path.join(os.path.dirname(out_gpkg), os.path.splitext(template)[0] + "_run.toml")

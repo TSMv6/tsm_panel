@@ -3,7 +3,8 @@
 # link_performance CSVs (macroDTA required; mesoDTA / microDTA optional --
 # their links are disjoint sets, all stream into the same daily accumulator),
 # folds simulation overflow hours (24..29) into 0..5, and writes the loaded
-# daily CSV + GPKG with VOL_/SPD_/QUE_ hourly columns.
+# daily CSV + GPKG with VOL_/SPD_/QUE_ hourly columns (QUE_ / MAX_QUEUE are
+# dropped for static assignment, which has no queues: [output] queue = false).
 name = "loaded"
 mode = "hydra"
 group_by = ["A", "B"]
@@ -30,3 +31,4 @@ centroid_fname = "Centroid_Conn"
 [output]
 csv = "@OUT_CSV@"
 gpkg = "@OUT_GPKG@"
+queue = @QUEUE@
