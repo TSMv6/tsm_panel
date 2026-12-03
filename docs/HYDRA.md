@@ -442,6 +442,10 @@ person / tour / trip that made it.
   scales demand per route key (**O · D · 30-min departure · VOT segment**) toward
   the count file, re-assigning warm between rounds. Every output then shows the
   adjusted demand (`count_windows_pre_odme.csv` keeps the unadjusted fit).
+  The match to the counts before vs after ODME is in `odme_fit_summary.csv`
+  (ALL / excl. counts ≤ 5,000 / ≤ 10,000, count group and facility type:
+  model/count, % error, %RMSE, R² without a constant) and, link by link, in
+  `odme_count_fit.csv`.
   **Grow only** raises under-loaded routes and treats the additions as the
   **unmodeled market** (deliveries, commercial-to-commercial, escort trips):
   they are written to `odme_supplement.csv`. **Grow and reduce** also lowers

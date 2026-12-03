@@ -1,7 +1,7 @@
 [general]
 name=TSM Model Plugin
-version=2.97
-date=2026-12-02
+version=2.98
+date=2026-12-03
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
 # the one-line commit that stamps it here necessarily comes after.
@@ -40,7 +40,7 @@ engine_popsim=PopSyn 69c6117 2026-10-20
 engine_sdt=SDTModel 28096fe 2026-11-04
 engine_ldt=LDTModel da5e3b6 2026-10-28
 engine_agentplans=agentPlans bd0ed99 2026-10-28
-engine_afdta=agentflow-dta 4ad3155 2026-11-23
+engine_afdta=agentflow-dta 8f26668 2026-12-03
 engine_eltod=(separate repo, not in TSMv6_Codebase)
 engine_netprep=netprep 28e1b0d 2026-11-19
 engine_agentanalysis=agentAnalysis ef4ceb2 2026-10-14
@@ -61,6 +61,13 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    2.98 (2026-12-03): HyDRA ODME writes the count fit before vs after ODME:
+    odme_count_fit.csv (one row per counted directed link: obs, model pre/post,
+    % error) and odme_fit_summary.csv (ALL / excl. counts <= 5,000 / <= 10,000,
+    count groups and ftype: model/count, % error, %RMSE, R2 no constant).
+    afdta.exe from agentflow-dta 8f26668. Old backup exes removed from Apps/
+    (Hydra afdta_prev + dated afdta_*, agentAnalysis_pre_toml, netPrep
+    pre_zlevjoin, utilities _gpkgcsv).
     2.97 (2026-12-02): Validation workbook reports one R2, the fit of assigned
     on count through the origin (no constant); RMSE and slope columns dropped
     (% RMSE kept). Every table ends with three overall rows: ALL, ALL excl.
