@@ -17,7 +17,51 @@ class Config:
             cls._instance.settings = {}  # Initialize settings dictionary
         return cls._instance
 
+    @staticmethod
+    def _rebase_path(value, old_n, new_dir):
+        """value with a leading old scenario dir swapped for new_dir (any slash
+        style, case-insensitive, whole folder names only); lists/dicts recurse.
+        Anything not inside the old scenario dir comes back unchanged."""
+        if isinstance(value, str):
+            v = value.replace("\\", "/")
+            vl = v.lower()
+            if vl == old_n:
+                return new_dir
+            if vl.startswith(old_n + "/"):
+                return new_dir + v[len(old_n):]
+            return value
+        if isinstance(value, list):
+            return [Config._rebase_path(x, old_n, new_dir) for x in value]
+        if isinstance(value, dict):
+            return {k: Config._rebase_path(x, old_n, new_dir) for k, x in value.items()}
+        return value
+
+    def _rebase_scenario(self, old_dir, new_dir):
+        """Scenario path changed: every setting that pointed INSIDE the old
+        scenario folder now points at the same file in the new one. Paths the
+        user pointed somewhere else (a base-year scenario, Inputs, ...) stay.
+        This is what makes a settings file safe to reuse for a new scenario --
+        it used to keep the old scenario's SDT/LDT paths, and the trip list
+        was then built from the other scenario's demand."""
+        old_n = (old_dir or "").replace("\\", "/").rstrip("/").lower()
+        new_d = (new_dir or "").replace("\\", "/").rstrip("/")
+        if not old_n or not new_d or old_n == new_d.lower():
+            return
+        moved = []
+        for k, v in list(self.settings.items()):
+            if k == "scenarioDir":
+                continue
+            nv = self._rebase_path(v, old_n, new_d)
+            if nv != v:
+                self.settings[k] = nv
+                moved.append(k)
+        if moved:
+            print("Scenario path %s -> %s: moved %d setting(s) to the new folder: %s"
+                  % (old_dir, new_dir, len(moved), ", ".join(sorted(moved))))
+
     def set(self, key, value):
+        if key == "scenarioDir":
+            self._rebase_scenario(self.settings.get("scenarioDir"), value)
         self.settings[key] = value
         # Mirror persisted keys to disk so a change here (e.g. the user editing
         # TSM Location in General Configuration) is remembered next session.

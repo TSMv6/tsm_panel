@@ -537,10 +537,16 @@ class ConvertTripListtoTable(QDialog, Ui_Dialog_Triptable):
             if w is not None:
                 w.deleteLater()
 
+    @staticmethod
+    def _norm_dir(path):
+        return (path or "").replace("\\", "/").rstrip("/").lower()
+
     def _build_input_rows(self, use_defaults=False):
         """(Re)build the editable input rows. Unless use_defaults is True, each row
         is prefilled with a saved override (Config 'tt_input_<key>') if present,
-        else the computed default."""
+        else the computed default. Saved paths inside the scenario folder follow
+        a change of scenario path (Config.set rebases them), so only paths the
+        user pointed elsewhere stay put."""
         from qgis.PyQt.QtWidgets import QLabel, QLineEdit, QPushButton
         grid = self.gridLayout_Inputs
         self._clear_layout(grid)
@@ -820,6 +826,12 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
         (15 or 30 minutes; default 30)."""
         output_resolution = settings.get("output_resolution") or "30"
         inputs = self._resolved_inputs()  # the 6 per-scenario input paths
+        scen_n = self._norm_dir(scenarioDir)
+        for key in ("sdt_res_trips", "sdt_vis_trips", "fl_ldt_tours", "os_ldt_tours", "sdt_syn_hh"):
+            p = (inputs.get(key) or "").replace("\\", "/")
+            outside = key != "sdt_syn_hh" and scen_n and not p.lower().startswith(scen_n + "/")
+            print(f"agentPlans input {key}: {p}" +
+                  ("   <-- WARNING: not in this scenario's folder" if outside else ""))
 
         if not all([modelDir, scenarioDir, year, inputs.get("sdt_syn_hh")]):
             QMessageBox.critical(self, "Error", "Missing required input for Trip List generation.")

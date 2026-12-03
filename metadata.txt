@@ -1,6 +1,6 @@
 [general]
 name=TSM Model Plugin
-version=2.98
+version=2.99
 date=2026-12-03
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
@@ -61,6 +61,13 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    2.99 (2026-12-03): Changing the scenario path moves every saved setting that
+    pointed inside the old scenario folder to the same file in the new one
+    (paths pointed elsewhere stay), so a reused settings file no longer builds
+    the trip list from another scenario's SDT/LDT demand; Trip List prints each
+    agentPlans input and warns when one is outside the scenario folder. Subarea
+    finalize writes subarea_extraction_settings.txt beside the subarea trip
+    list, logs into the shared Subarea.log, and its error names that log.
     2.98 (2026-12-03): HyDRA ODME writes the count fit before vs after ODME:
     odme_count_fit.csv (one row per counted directed link: obs, model pre/post,
     % error) and odme_fit_summary.csv (ALL / excl. counts <= 5,000 / <= 10,000,

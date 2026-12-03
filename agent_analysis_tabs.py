@@ -983,7 +983,14 @@ def _subarea_finalize(dlg, w, inside_csv):
     if not os.path.exists(exe):
         QMessageBox.critical(dlg, "Subarea", "subarea.exe not found at %s" % exe)
         return None
-    settings_file = os.path.splitext(links)[0] + "_finalize_settings.txt"
+    # Settings + log sit together beside the subarea trip list: the extraction's
+    # run log (Subarea.log, opened by the caller) receives the finalize output,
+    # so the error message must name THAT file, not a per-step .log that the
+    # shared run log never lets the exe write.
+    from . import model_run as _mr
+    run_dir = os.path.dirname(os.path.abspath(w.out_trips.text().strip() or links))
+    settings_file = fwd(os.path.join(run_dir, "subarea_extraction_settings.txt"))
+    log_file = fwd(getattr(_mr, "_RUN_LOG", None) or os.path.join(run_dir, "Subarea.log"))
     with open(settings_file, "w") as f:
         for k, val in S.items():
             f.write("%s = %s\n" % (k, fwd(str(val))))
@@ -991,10 +998,10 @@ def _subarea_finalize(dlg, w, inside_csv):
         _drop_layers_for(p)    # gpkgs are rewritten in place when renumbering
     _log("Subarea: subarea finalize %s" % settings_file)
     r = Config().run_app([exe, "finalize", settings_file],
-                         log_path=os.path.splitext(settings_file)[0] + ".log", console=True)
+                         log_path=log_file, console=True, append=True)
     if r.returncode != 0:
-        QMessageBox.critical(dlg, "Subarea", "subarea finalize failed - see %s"
-                             % (os.path.splitext(settings_file)[0] + ".log"))
+        QMessageBox.critical(dlg, "Subarea", "subarea finalize failed - see %s\n\nSettings: %s"
+                             % (log_file, settings_file))
         return None
     return out
 
