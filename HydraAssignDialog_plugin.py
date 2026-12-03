@@ -1934,7 +1934,11 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         loaded_network.gpkg (+ _daily.csv), loaded into QGIS with the standard
         symbology. Returns the gpkg path, or None."""
         from .summarize_runner import run_summary
+        # DTA writes link_performance_macroDTA.csv; static assignment (STA)
+        # writes a single link_performance.csv (no meso file).
         macro_csv = os.path.join(out_dir, "link_performance_macroDTA.csv")
+        if not os.path.exists(macro_csv):
+            macro_csv = os.path.join(out_dir, "link_performance.csv")
         if not os.path.exists(macro_csv):
             return None
         meso_csv = os.path.join(out_dir, "link_performance_mesoDTA.csv")

@@ -373,7 +373,8 @@ def add_dta_inputs(dlg):
     """Relabel the existing volume row as macroDTA and insert mesoDTA/microDTA
     rows right below it. Returns (meso_edit, micro_edit)."""
     dlg.label_4.setText("macroDTA link performance (csv)")
-    dlg.lineEdit_volume.setToolTip("link_performance_macroDTA.csv (required)")
+    dlg.lineEdit_volume.setToolTip("link_performance_macroDTA.csv (required; "
+                                   "link_performance.csv for a static (STA) run)")
     # Line the original rows' browse buttons up with the injected ones.
     for name in ("browse_volume", "browse_loadedOut", "browse_ValidationStats"):
         b = getattr(dlg, name, None)

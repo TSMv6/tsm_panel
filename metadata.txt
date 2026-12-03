@@ -1,6 +1,6 @@
 [general]
 name=TSM Model Plugin
-version=2.99
+version=3.00
 date=2026-12-03
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
@@ -40,7 +40,7 @@ engine_popsim=PopSyn 69c6117 2026-10-20
 engine_sdt=SDTModel 28096fe 2026-11-04
 engine_ldt=LDTModel da5e3b6 2026-10-28
 engine_agentplans=agentPlans bd0ed99 2026-10-28
-engine_afdta=agentflow-dta 8f26668 2026-12-03
+engine_afdta=agentflow-dta b783c8f 2026-12-03
 engine_eltod=(separate repo, not in TSMv6_Codebase)
 engine_netprep=netprep 28e1b0d 2026-11-19
 engine_agentanalysis=agentAnalysis ef4ceb2 2026-10-14
@@ -61,6 +61,11 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.00 (2026-12-03): HyDRA static assignment (STA) writes a single
+    link_performance.csv and no meso file (DTA keeps link_performance_
+    macroDTA / mesoDTA / microDTA). The post-run loaded-network summary,
+    scenario report and interchange dashboard read link_performance.csv when
+    there is no macroDTA file. afdta.exe from agentflow-dta b783c8f.
     2.99 (2026-12-03): Changing the scenario path moves every saved setting that
     pointed inside the old scenario folder to the same file in the new one
     (paths pointed elsewhere stay), so a reused settings file no longer builds

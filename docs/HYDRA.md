@@ -471,7 +471,8 @@ person / tour / trip that made it.
 ## Outputs
 
 - **Link performance** — always written, one file per resolution actually used:
-  `link_performance_macroDTA.csv`, `…_mesoDTA.csv` (and micro). Time-sliced volume,
+  `link_performance_macroDTA.csv`, `…_mesoDTA.csv` (and micro); a static (STA)
+  run writes a single `link_performance.csv` and no meso file. Time-sliced volume,
   speed, delay by link, plus per-**purpose** volume columns
   (`LINK_VOLUME_BREAKDOWN Purpose`, written by the dialog's control file).
   **All volumes are actual vehicles** — PCE is applied only inside the flow model

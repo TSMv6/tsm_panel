@@ -94,6 +94,8 @@ def network_totals(run_dir):
     tiers = {}
     for tier in ("macro", "meso", "micro"):
         fp = os.path.join(run_dir, f"link_performance_{tier}DTA.csv")
+        if tier == "macro" and not os.path.exists(fp):
+            fp = os.path.join(run_dir, "link_performance.csv")   # STA run
         if not os.path.exists(fp):
             continue
         df = pd.read_csv(fp, usecols=["a_node", "b_node", "ftype", "interval",
@@ -817,10 +819,11 @@ def build(run_dir, out_dir=None, title=None, min_mainline=5000, demand_dir=None,
     n_links = sum(tier_links.values()) if tier_links else 0
     counties = int(cv["county"].nunique()) if cv is not None else 0
     veh = conv.get("trips") if conv else None
+    lp_main = os.path.join(run_dir, "link_performance_macroDTA.csv")
+    if not os.path.exists(lp_main):
+        lp_main = os.path.join(run_dir, "link_performance.csv")   # STA run
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(
-        os.path.getmtime(os.path.join(run_dir, "link_performance_macroDTA.csv"))
-        if os.path.exists(os.path.join(run_dir, "link_performance_macroDTA.csv"))
-        else run_dir))
+        os.path.getmtime(lp_main if os.path.exists(lp_main) else run_dir)))
     prov = (f'<div class="prov"><span>Run&nbsp;<b>{html.escape(os.path.basename(run_dir))}</b></span>'
             f'<span>Network&nbsp;<b>{n_links:,}</b> directed links</span>'
             f'<span>Counties&nbsp;<b>{counties}</b></span>'

@@ -38,9 +38,11 @@ def _link_perf(run_dir, am_hour, pm_hour):
     frames = []
     for tier in ("macro", "meso", "micro"):
         fp = os.path.join(run_dir, f"link_performance_{tier}DTA.csv")
+        if tier == "macro" and not os.path.exists(fp):
+            fp = os.path.join(run_dir, "link_performance.csv")   # STA run
         if not os.path.exists(fp):
             continue
-        cols = ["a_node", "b_node", "hour", "interval", "volume",
+        cols =["a_node", "b_node", "hour", "interval", "volume",
                 "speed_mph", "toll_rate"]
         df = pd.read_csv(fp, usecols=lambda c: c in cols)
         df = df[df["interval"] < NI]

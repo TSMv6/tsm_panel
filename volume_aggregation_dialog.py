@@ -330,8 +330,8 @@ class VolumeAggregationDialog(QDialog):
             return
         if not macro or "link_performance" not in os.path.basename(macro).lower():
             QMessageBox.warning(self, "Volume Aggregation",
-                                "Set the macroDTA link performance CSV (link_performance_macroDTA.csv) "
-                                "in the LoadedNetwork dialog.")
+                                "Set the macroDTA link performance CSV (link_performance_macroDTA.csv, "
+                                "or link_performance.csv for a static run) in the LoadedNetwork dialog.")
             return
         if not out:
             QMessageBox.warning(self, "Volume Aggregation", "Choose an output GeoPackage.")
