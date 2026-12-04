@@ -1,12 +1,12 @@
 [general]
 name=TSM Model Plugin
-version=3.01
-date=2026-12-03
+version=3.02
+date=2026-12-04
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
 # the one-line commit that stamps it here necessarily comes after.
 commit=6dc69c0
-commit_date=2026-12-03
+commit_date=2026-12-04
 # Standard QGIS plugin metadata keys; the About dialog links the
 # source revision straight at the commit on GitHub.
 repository=https://github.com/TSMv6/tsm_panel
@@ -40,7 +40,7 @@ engine_popsim=PopSyn 69c6117 2026-10-20
 engine_sdt=SDTModel 28096fe 2026-11-04
 engine_ldt=LDTModel da5e3b6 2026-10-28
 engine_agentplans=agentPlans bd0ed99 2026-10-28
-engine_afdta=agentflow-dta b783c8f 2026-12-03
+engine_afdta=agentflow-dta 0eee50d 2026-12-04
 engine_eltod=(separate repo, not in TSMv6_Codebase)
 engine_netprep=netprep 28e1b0d 2026-11-19
 engine_agentanalysis=agentAnalysis ef4ceb2 2026-10-14
@@ -61,6 +61,15 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.02 (2026-12-04): HyDRA Counts / ODME split into Estimate / Apply
+    sub-tabs (scrollable page). Estimate: ODME settings, plus the ODME
+    corrections file (odme_corrections.csv: original vs adjusted trip list
+    per O, D, window, segment, afdta 0eee50d) and a Generate button
+    (afdta --odme-diff) for older runs. Apply (future year): Option A
+    scales the trip list by the corrections (Ratio/Delta, match level,
+    ratio bounds 0.5/2.0, max change 500 veh per cell) -> triplist_ODME_
+    applied.csv.gz; Option B loads odme_supplement.csv. A and B together
+    are refused (same additions counted twice).
     3.01 (2026-12-03): Static-assignment loaded network has no queue
     columns. summarize.exe (utilities 3ac4be1) takes [output] queue = false
     to drop QUE_hh / MAX_QUEUE / MAX_QUEUE_HR; run_summary sets it whenever
