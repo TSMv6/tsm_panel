@@ -438,7 +438,7 @@ person / tour / trip that made it.
 
 - **Select link** — flag link(s) and extract every agent path that uses them (and
   the O-D pattern feeding them), keyed by the 4-part ID.
-- **Counts / ODME** (DTA → Counts / ODME tab) — after the assignment converges,
+- **Counts / ODME → Estimate** (base year) — after the assignment converges,
   scales demand per route key (**O · D · 30-min departure · VOT segment**) toward
   the count file, re-assigning warm between rounds. Every output then shows the
   adjusted demand (`count_windows_pre_odme.csv` keeps the unadjusted fit).
@@ -451,13 +451,45 @@ person / tour / trip that made it.
   they are written to `odme_supplement.csv`. **Grow and reduce** also lowers
   over-loaded routes; reductions are reported in `od_adjustment.csv`, never
   added to the supplement.
+- **Two ODME outputs, two ways to carry it forward.** Both modes write both:
+  `odme_supplement.csv` (the **added** trips as new trip rows, market ODME;
+  reductions never appear) and `odme_corrections.csv` (the per-cell diff, which
+  scales a later trip list's own rows and so can carry reductions too). With
+  **Grow only** they hold the same additions in two forms; with **Grow and
+  reduce** only the corrections carry the reductions. On the Apply tab they are
+  **Option A** (corrections) and **Option B** (supplement): use one, not both.
+- **ODME corrections (the diff)** — an ODME run that writes the adjusted trip
+  list (`triplist_ODME.csv.gz`) also writes `odme_corrections.csv`: both lists
+  summed per **O · D · departure window · segment**, one row per changed cell
+  (`base_veh`, `odme_veh`, `delta_veh`, `factor`). For an ODME run done before
+  this file existed, **Generate** (Estimate tab) builds it from the original and
+  the ODME trip list (`afdta --odme-diff ORIG ADJ OUT`) and fills the Apply tab.
+- **Counts / ODME → Apply, Option A** (future year) — tick **Scale the trip list by the ODME corrections**
+  and point at the base-year `odme_corrections.csv`. Before loading, the
+  future trip list is scaled cell by cell, written as the **Applied trip list**
+  (`triplist_ODME_applied.csv.gz`, with an `odme_factor` column), and that list
+  is assigned.
+  - **Method**: *Ratio* = future × (odme / base), the base-year factor;
+    *Delta* = future + (odme − base), the base-year vehicle change.
+  - **Match level**: *O-D × time window* (default; pools segments, so a shift in
+    VOT segments does not break the match), *O-D × window × segment* (the exact
+    ODME route key) or *O-D daily*. The bounds act on that cell.
+  - **Ratio bounds (lo / hi)** hold applied / future to e.g. 0.5–2.0, and
+    **Max change per cell** caps the vehicles added or removed (e.g. ±500;
+    0 = no cap). Cells hit by a bound are flagged in `odme_apply_cells.csv`.
+  - A corrected cell with no future trips cannot be raised (no row to scale);
+    it is counted as *unmatched* in `odme_apply_summary.csv`.
+  - Use **either** Option A **or** Option B for one base-year ODME run, not
+    both (the dialog refuses both): the additions are in both files.
+  - Command line: `afdta --odme-apply CORR TRIPS OUT` with
+    `--odme-apply-method/-level/-lo/-hi/-max-delta`.
 - **Subarea runs** — ODME is meant for a subarea, not the statewide network.
   Use the Agent Analysis subarea trip list as the Trip list: its O/D can be
   cordon (highway) nodes and it keeps the true zones in `TSM_O` / `TSM_D`.
   HyDRA turns county routing masks off automatically for such a list, carries
   `TSM_O` / `TSM_D` into the agent and ODME outputs, splits the ODME summary by
   II / IE / EI / EE, and grows the supplement by the TSM zones.
-- **Supplemental demand** — load a base-year `odme_supplement.csv` into any
+- **Counts / ODME → Apply, Option B: ODME supplement** — load a base-year `odme_supplement.csv` into any
   later run (base or future year) with ODME off. For a future year, grow it
   with **Scale** and/or a `zone,factor` **Zonal growth file** (each trip O→D ×
   sqrt(g_O · g_D)).

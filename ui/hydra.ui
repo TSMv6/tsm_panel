@@ -1632,10 +1632,27 @@
               <string>Counts / ODME</string>
              </attribute>
              <layout class="QVBoxLayout" name="page_DTA_OdmeLayout">
+              <property name="leftMargin"><number>0</number></property>
+              <property name="topMargin"><number>0</number></property>
+              <property name="rightMargin"><number>0</number></property>
+              <property name="bottomMargin"><number>0</number></property>
+              <item>
+               <widget class="QScrollArea" name="scrollArea_Odme">
+                <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
+                <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property>
+                <property name="widgetResizable"><bool>true</bool></property>
+                <widget class="QWidget" name="scrollAreaWidget_Odme">
+                 <layout class="QVBoxLayout" name="scrollAreaWidget_OdmeLayout">
+              <item>
+               <widget class="QTabWidget" name="tabWidget_Odme">
+                <property name="currentIndex"><number>0</number></property>
+                <widget class="QWidget" name="page_OdmeEstimate">
+                 <attribute name="title"><string>Estimate</string></attribute>
+                 <layout class="QVBoxLayout" name="page_OdmeEstimateLayout">
               <item>
                <widget class="QGroupBox" name="groupBox_Odme">
                 <property name="title">
-                 <string>Counts and demand adjustment (ODME)</string>
+                 <string>Base year: adjust demand to the counts</string>
                 </property>
                 <layout class="QGridLayout" name="gridLayout_odme">
                  <item row="0" column="0">
@@ -1852,29 +1869,70 @@
                    </property>
                   </widget>
                  </item>
+<item row="7" column="0"><widget class="QLabel" name="label_odmeCorrFile"><property name="text"><string>ODME corrections</string></property></widget></item>
+<item row="8" column="0"><widget class="QLabel" name="label_odmeSuppOut"><property name="text"><string>ODME supplement</string></property></widget></item>
+<item row="8" column="1" colspan="3"><widget class="QLabel" name="label_odmeSuppOutName"><property name="text"><string>odme_supplement.csv (always written: the added trips as new trip rows)</string></property><property name="toolTip"><string>Every ODME run writes odme_supplement.csv in the output folder: the trips ODME added, in trip-list format (market ODME). Reductions are never in it. Load it on the Apply tab under ODME supplement.</string></property></widget></item>
+<item row="7" column="1" colspan="3"><widget class="QLineEdit" name="lineEdit_OdmeCorrFile"><property name="text"><string>odme_corrections.csv</string></property><property name="placeholderText"><string>(blank = not written)</string></property><property name="toolTip"><string>ODME_CORRECTION_FILE — after ODME, the diff of the input trip list vs the adjusted trip list per O, D, departure window and segment (base_veh, odme_veh, delta_veh, factor). Needs the adjusted trip list. A future-year run applies it on the Apply tab. Blank = not written.</string></property></widget></item>
                 </layout>
                </widget>
               </item>
+<item><widget class="QGroupBox" name="groupBox_OdmeDiff">
+<property name="title"><string>Generate ODME corrections: diff original to ODME trip list</string></property>
+<layout class="QGridLayout" name="gridLayout_odmeDiff">
+<item row="0" column="0"><widget class="QLabel" name="label_odmeDiffOrig"><property name="text"><string>Original trip list</string></property></widget></item>
+<item row="0" column="1" colspan="2"><widget class="QLineEdit" name="lineEdit_OdmeDiffOrig"><property name="placeholderText"><string>(blank = the trip list above)</string></property><property name="toolTip"><string>The trip list the ODME run read (TRIP_FILE). Blank = the trip list at the top of this dialog.</string></property></widget></item>
+<item row="0" column="3"><widget class="QPushButton" name="browse_OdmeDiffOrig"><property name="text"><string>...</string></property></widget></item>
+<item row="1" column="0"><widget class="QLabel" name="label_odmeDiffAdj"><property name="text"><string>ODME trip list</string></property></widget></item>
+<item row="1" column="1" colspan="2"><widget class="QLineEdit" name="lineEdit_OdmeDiffAdj"><property name="placeholderText"><string>triplist_ODME.csv.gz from the base-year ODME run</string></property><property name="toolTip"><string>The ODME-adjusted trip list (ODME_TRIP_FILE output, e.g. triplist_ODME.csv.gz).</string></property></widget></item>
+<item row="1" column="3"><widget class="QPushButton" name="browse_OdmeDiffAdj"><property name="text"><string>...</string></property></widget></item>
+<item row="2" column="0"><widget class="QLabel" name="label_odmeDiffOut"><property name="text"><string>ODME corrections</string></property></widget></item>
+<item row="2" column="1" colspan="2"><widget class="QLineEdit" name="lineEdit_OdmeDiffOut"><property name="placeholderText"><string>(blank = odme_corrections.csv beside the ODME trip list)</string></property><property name="toolTip"><string>Corrections CSV to write. Blank = odme_corrections.csv next to the ODME trip list.</string></property></widget></item>
+<item row="2" column="3"><widget class="QPushButton" name="btn_OdmeDiffGenerate"><property name="text"><string>Generate</string></property><property name="toolTip"><string>Run afdta --odme-diff: aggregate both trip lists to O, D, departure window, segment and write every changed cell. The result fills ODME corrections on the Apply tab.</string></property></widget></item>
+</layout></widget></item>
+<item><spacer name="page_OdmeEstimateSpacer"><property name="orientation"><enum>Qt::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>5</height></size></property></spacer></item>
+                 </layout>
+                </widget>
+                <widget class="QWidget" name="page_OdmeApply">
+                 <attribute name="title"><string>Apply</string></attribute>
+                 <layout class="QVBoxLayout" name="page_OdmeApplyLayout">
+<item><widget class="QGroupBox" name="groupBox_OdmeApply">
+<property name="title"><string>Option A: ODME corrections (odme_corrections.csv) — scale the trip list; Grow only or Grow and reduce</string></property>
+<layout class="QGridLayout" name="gridLayout_odmeApply">
+<item row="0" column="0" colspan="4"><widget class="QCheckBox" name="checkBox_OdmeApply"><property name="text"><string>Scale the trip list by the ODME corrections</string></property></widget></item>
+<item row="1" column="0"><widget class="QLabel" name="label_odmeApplyFile"><property name="text"><string>ODME corrections</string></property></widget></item>
+<item row="1" column="1" colspan="2"><widget class="QLineEdit" name="lineEdit_OdmeApplyFile"><property name="placeholderText"><string>odme_corrections.csv from the base-year ODME run</string></property><property name="toolTip"><string>ODME_APPLY_FILE — corrections from a base-year ODME run (odme_corrections.csv). The trip list is scaled cell by cell before loading, written as the applied trip list, and that list is assigned. Per-cell detail: odme_apply_cells.csv; totals: odme_apply_summary.csv.</string></property></widget></item>
+<item row="1" column="3"><widget class="QPushButton" name="browse_OdmeApplyFile"><property name="text"><string>...</string></property></widget></item>
+<item row="2" column="0"><widget class="QLabel" name="label_odmeApplyMethod"><property name="text"><string>Method</string></property></widget></item>
+<item row="2" column="1"><widget class="QComboBox" name="comboBox_OdmeApplyMethod"><property name="toolTip"><string>ODME_APPLY_METHOD — Ratio: future × (odme / base), the base-year factor. Delta: future + (odme − base), the base-year vehicle change. Either result is then held to the bounds below.</string></property><item><property name="text"><string>Ratio (odme / base)</string></property></item><item><property name="text"><string>Delta (odme − base)</string></property></item></widget></item>
+<item row="2" column="2"><widget class="QLabel" name="label_odmeApplyLevel"><property name="text"><string>Match level</string></property></widget></item>
+<item row="2" column="3"><widget class="QComboBox" name="comboBox_OdmeApplyLevel"><property name="toolTip"><string>ODME_APPLY_LEVEL — the cell the factor and bounds act on. O-D × time window pools segments (robust when VOT segments shift); O-D × window × segment is the exact ODME route key; O-D daily pools the whole day.</string></property><item><property name="text"><string>O-D × time window</string></property></item><item><property name="text"><string>O-D × window × segment</string></property></item><item><property name="text"><string>O-D daily</string></property></item></widget></item>
+<item row="3" column="0"><widget class="QLabel" name="label_odmeApplyBounds"><property name="text"><string>Ratio bounds (lo / hi)</string></property></widget></item>
+<item row="3" column="1"><widget class="QLineEdit" name="lineEdit_OdmeApplyBounds"><property name="text"><string>0.5 / 2.0</string></property><property name="toolTip"><string>ODME_APPLY_RATIO_LO / HI — future cell factor limits (applied / future). Blank side = no limit.</string></property></widget></item>
+<item row="3" column="2"><widget class="QLabel" name="label_odmeApplyMaxDelta"><property name="text"><string>Max change per cell (veh)</string></property></widget></item>
+<item row="3" column="3"><widget class="QLineEdit" name="lineEdit_OdmeApplyMaxDelta"><property name="text"><string>500</string></property><property name="placeholderText"><string>0 = no cap</string></property><property name="toolTip"><string>ODME_APPLY_MAX_DELTA — largest vehicle change added to or removed from one cell (±). 0 or blank = no cap.</string></property></widget></item>
+<item row="4" column="0"><widget class="QLabel" name="label_odmeApplyTripFile"><property name="text"><string>Applied trip list</string></property></widget></item>
+<item row="4" column="1" colspan="3"><widget class="QLineEdit" name="lineEdit_OdmeApplyTripFile"><property name="text"><string>triplist_ODME_applied.csv.gz</string></property><property name="toolTip"><string>ODME_APPLY_TRIP_FILE — the future trip list re-written with vehTrips × cell factor (plus an odme_factor column); this is what the run assigns. A name alone is written in the output folder.</string></property></widget></item>
+</layout></widget></item>
               <item>
                <widget class="QGroupBox" name="groupBox_Supplement">
                 <property name="title">
-                 <string>Supplemental demand (unmodeled market, e.g. a prior odme_supplement.csv)</string>
+                 <string>Option B: ODME supplement (odme_supplement.csv) — add the ODME trips; additions only</string>
                 </property>
                 <layout class="QGridLayout" name="gridLayout_supp">
                  <item row="0" column="0">
                   <widget class="QLabel" name="label_suppFile">
                    <property name="text">
-                    <string>Supplement trips</string>
+                    <string>ODME supplement</string>
                    </property>
                   </widget>
                  </item>
                  <item row="0" column="1" colspan="2">
                   <widget class="QLineEdit" name="lineEdit_SuppFile">
                    <property name="placeholderText">
-                    <string>(blank = none)</string>
+                    <string>odme_supplement.csv from the base-year ODME run (blank = none)</string>
                    </property>
                    <property name="toolTip">
-                    <string>SUPPLEMENT_TRIP_FILE — appended after the trip list and tagged market ODME. Do not combine with ODME on the run that created it unless you want a cumulative re-estimate.</string>
+                    <string>SUPPLEMENT_TRIP_FILE — the trips a base-year ODME run added (odme_supplement.csv), appended after the trip list and tagged market ODME. Use Option A or Option B for one ODME run, not both: both files carry the same additions. Do not combine with ODME on the run that created it unless you want a cumulative re-estimate.</string>
                    </property>
                   </widget>
                  </item>
@@ -1929,6 +1987,11 @@
                 </layout>
                </widget>
               </item>
+<item><spacer name="page_OdmeApplySpacer"><property name="orientation"><enum>Qt::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>5</height></size></property></spacer></item>
+                 </layout>
+                </widget>
+               </widget>
+              </item>
               <item>
                <spacer name="page_DTA_OdmeSpacer">
                 <property name="orientation">
@@ -1941,6 +2004,10 @@
                  </size>
                 </property>
                </spacer>
+              </item>
+                 </layout>
+                </widget>
+               </widget>
               </item>
              </layout>
             </widget>

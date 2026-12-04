@@ -73,7 +73,24 @@ ODME_FIELDS = (("lineEdit_OdmeRounds", "hydra_odme_rounds"),
                ("lineEdit_OdmeBounds", "hydra_odme_bounds"),
                ("lineEdit_OdmeMinImportance", "hydra_odme_min_importance"),
                ("lineEdit_OdmeModelClip", "hydra_odme_model_clip"),
-               ("lineEdit_OdmeTripFile", "hydra_odme_trip_file"))
+               ("lineEdit_OdmeTripFile", "hydra_odme_trip_file"),
+               ("lineEdit_OdmeCorrFile", "hydra_odme_corr_file"))
+# ODME fields that may be saved blank on purpose (= not written).
+ODME_BLANK_OK = ("lineEdit_OdmeTripFile", "lineEdit_OdmeCorrFile")
+
+# Apply tab (future year): base-year ODME corrections -> the trip list.
+ODME_APPLY_METHODS = {"Ratio (odme / base)": "RATIO", "Delta (odme − base)": "DELTA"}
+ODME_APPLY_LEVELS = {"O-D × time window": "OD_SLOT",
+                     "O-D × window × segment": "KEY",
+                     "O-D daily": "OD"}
+# (widget, settings key) for the Apply / Generate text fields.
+ODME_APPLY_FIELDS = (("lineEdit_OdmeApplyFile", "hydra_odme_apply_file"),
+                     ("lineEdit_OdmeApplyBounds", "hydra_odme_apply_bounds"),
+                     ("lineEdit_OdmeApplyMaxDelta", "hydra_odme_apply_max_delta"),
+                     ("lineEdit_OdmeApplyTripFile", "hydra_odme_apply_trip_file"),
+                     ("lineEdit_OdmeDiffOrig", "hydra_odme_diff_orig"),
+                     ("lineEdit_OdmeDiffAdj", "hydra_odme_diff_adj"),
+                     ("lineEdit_OdmeDiffOut", "hydra_odme_diff_out"))
 
 
 def _pair(text, default_a, default_b):
@@ -250,6 +267,15 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         self.browse_SuppFile.clicked.connect(lambda: self.select_file(self.lineEdit_SuppFile, "Trip list (*.csv *.csv.gz)"))
         self.browse_SuppGrowth.clicked.connect(lambda: self.select_file(self.lineEdit_SuppGrowth, "CSV (*.csv)"))
         self.checkBox_Odme.toggled.connect(self.toggle_odme)
+        # Counts / ODME > Estimate: Generate corrections; > Apply: future year.
+        self.browse_OdmeDiffOrig.clicked.connect(
+            lambda: self.select_file(self.lineEdit_OdmeDiffOrig, "Trip list (*.csv *.csv.gz)"))
+        self.browse_OdmeDiffAdj.clicked.connect(
+            lambda: self.select_file(self.lineEdit_OdmeDiffAdj, "Trip list (*.csv *.csv.gz)"))
+        self.btn_OdmeDiffGenerate.clicked.connect(self.generate_odme_corrections)
+        self.browse_OdmeApplyFile.clicked.connect(
+            lambda: self.select_file(self.lineEdit_OdmeApplyFile, "ODME corrections (*.csv)"))
+        self.checkBox_OdmeApply.toggled.connect(self.toggle_odme_apply)
         # Checkpoint tabs (DTA and STA share the logic; p = widget-name prefix).
         for p, iters in (("", self.lineEdit_Iters), ("Sta", self.lineEdit_StaIters)):
             w = self._resume_w(p)
@@ -397,12 +423,21 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         for attr, key in ODME_FIELDS:
             # The trip-list name may be saved blank on purpose (= not written).
             if settings.get(key) not in (None, "") or (
-                    attr == "lineEdit_OdmeTripFile" and settings.get(key) == ""):
+                    attr in ODME_BLANK_OK and settings.get(key) == ""):
                 getattr(self, attr).setText(str(settings.get(key)))
         if settings.get("hydra_odme_mode"):
             self._select_combo(self.comboBox_OdmeMode, settings.get("hydra_odme_mode"))
         self.checkBox_Odme.setChecked(_b("hydra_odme"))
         self.toggle_odme(self.checkBox_Odme.isChecked())
+        for attr, key in ODME_APPLY_FIELDS:
+            if settings.get(key) not in (None, ""):
+                getattr(self, attr).setText(str(settings.get(key)))
+        if settings.get("hydra_odme_apply_method"):
+            self._select_combo(self.comboBox_OdmeApplyMethod, settings.get("hydra_odme_apply_method"))
+        if settings.get("hydra_odme_apply_level"):
+            self._select_combo(self.comboBox_OdmeApplyLevel, settings.get("hydra_odme_apply_level"))
+        self.checkBox_OdmeApply.setChecked(_b("hydra_odme_apply"))
+        self.toggle_odme_apply(self.checkBox_OdmeApply.isChecked())
 
         # ---- STA tab ----
         if settings.get("hydra_sta_method"):
@@ -770,6 +805,59 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         self.comboBox_OdmeMode.setEnabled(on)
         for attr, _ in ODME_FIELDS:
             getattr(self, attr).setEnabled(on)
+
+    def toggle_odme_apply(self, on):
+        """Apply-tab fields only matter when the corrections are applied."""
+        for w in (self.lineEdit_OdmeApplyFile, self.browse_OdmeApplyFile,
+                  self.comboBox_OdmeApplyMethod, self.comboBox_OdmeApplyLevel,
+                  self.lineEdit_OdmeApplyBounds, self.lineEdit_OdmeApplyMaxDelta,
+                  self.lineEdit_OdmeApplyTripFile):
+            w.setEnabled(on)
+
+    def generate_odme_corrections(self):
+        """Estimate tab > Generate: afdta --odme-diff ORIG ADJ OUT. Aggregates
+        both trip lists to (O, D, departure window, segment), writes every
+        changed cell, and points the Apply tab at the result."""
+        orig = (self.lineEdit_OdmeDiffOrig.text().strip()
+                or self.lineEdit_TripFile.text().strip())
+        adj = self.lineEdit_OdmeDiffAdj.text().strip()
+        if not orig or not os.path.exists(orig):
+            QMessageBox.warning(self, "ODME corrections",
+                                "Set the original trip list (or the trip list at the top).")
+            return
+        if not adj or not os.path.exists(adj):
+            QMessageBox.warning(self, "ODME corrections",
+                                "Set the ODME trip list (e.g. triplist_ODME.csv.gz from the "
+                                "base-year ODME run).")
+            return
+        if os.path.normcase(os.path.abspath(orig)) == os.path.normcase(os.path.abspath(adj)):
+            QMessageBox.warning(self, "ODME corrections",
+                                "The original and ODME trip lists are the same file.")
+            return
+        out = (self.lineEdit_OdmeDiffOut.text().strip()
+               or os.path.join(os.path.dirname(adj), "odme_corrections.csv"))
+        out = out.replace("\\", "/")
+        afdta = Config().app_exe("Hydra/afdta.exe")
+        if not os.path.exists(afdta):
+            QMessageBox.critical(self, "Error", f"afdta.exe not found at: {afdta}")
+            return
+        log = os.path.splitext(out)[0] + ".log"
+        ok = run_gated_model(self, [afdta, "--odme-diff", orig, adj, out],
+                             "HyDRA ODME corrections", log_path=log, console=True)
+        end_run_console()
+        if not ok:
+            return
+        summary = ""
+        try:
+            with open(log, errors="replace") as f:
+                summary = "\n".join(l.strip() for l in f if l.startswith("[odme-diff]"))
+        except OSError:
+            pass
+        self.lineEdit_OdmeDiffOut.setText(out)
+        self.lineEdit_OdmeApplyFile.setText(out)
+        QMessageBox.information(self, "ODME corrections",
+                                "%s\n\nWritten: %s\nSet as ODME corrections on the Apply tab."
+                                % (summary, out))
 
     def _is_per_link_loader(self):
         """True for the per-link PointQueue run mode (no node model)."""
@@ -1264,6 +1352,27 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
             f.write(f"ODME_RATIO_CLIP       {clip}\n")
             # Adjusted trip list (blank = not written).
             f.write(f"ODME_TRIP_FILE        {self.lineEdit_OdmeTripFile.text().strip() or 'NONE'}\n")
+            # Base-year corrections (diff of the two lists) for the Apply tab.
+            f.write(f"ODME_CORRECTION_FILE  {self.lineEdit_OdmeCorrFile.text().strip() or 'NONE'}\n")
+        if self.checkBox_OdmeApply.isChecked():
+            corr = self.lineEdit_OdmeApplyFile.text().strip()
+            if not corr:
+                raise ValueError("Option A (ODME corrections) is checked but no odme_corrections.csv "
+                                 "is set (Counts / ODME > Apply).")
+            if not os.path.exists(corr):
+                raise ValueError(f"ODME corrections file not found: {corr}")
+            lo, hi = _pair(self.lineEdit_OdmeApplyBounds.text(), "NONE", "NONE")
+            if self.lineEdit_SuppFile.text().strip():
+                raise ValueError("Counts / ODME > Apply: use Option A (ODME corrections) or "
+                                 "Option B (ODME supplement), not both -- both carry the same "
+                                 "base-year ODME additions, so the run would count them twice.")
+            f.write(f"ODME_APPLY_FILE       {corr}\n")
+            f.write(f"ODME_APPLY_METHOD     {ODME_APPLY_METHODS.get(self.comboBox_OdmeApplyMethod.currentText(), 'RATIO')}\n")
+            f.write(f"ODME_APPLY_LEVEL      {ODME_APPLY_LEVELS.get(self.comboBox_OdmeApplyLevel.currentText(), 'OD_SLOT')}\n")
+            f.write(f"ODME_APPLY_RATIO_LO   {lo}\n")
+            f.write(f"ODME_APPLY_RATIO_HI   {hi}\n")
+            f.write(f"ODME_APPLY_MAX_DELTA  {self.lineEdit_OdmeApplyMaxDelta.text().strip() or '0'}\n")
+            f.write(f"ODME_APPLY_TRIP_FILE  {self.lineEdit_OdmeApplyTripFile.text().strip() or 'triplist_ODME_applied.csv.gz'}\n")
         supp = self.lineEdit_SuppFile.text().strip()
         if supp:
             f.write(f"SUPPLEMENT_TRIP_FILE  {supp}\n")
@@ -1423,6 +1532,11 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         settings.set("hydra_odme", self.checkBox_Odme.isChecked())
         settings.set("hydra_odme_mode", self.comboBox_OdmeMode.currentText())
         for attr, key in ODME_FIELDS:
+            settings.set(key, getattr(self, attr).text().strip())
+        settings.set("hydra_odme_apply", self.checkBox_OdmeApply.isChecked())
+        settings.set("hydra_odme_apply_method", self.comboBox_OdmeApplyMethod.currentText())
+        settings.set("hydra_odme_apply_level", self.comboBox_OdmeApplyLevel.currentText())
+        for attr, key in ODME_APPLY_FIELDS:
             settings.set(key, getattr(self, attr).text().strip())
         settings.set("hydra_supp_file", self.lineEdit_SuppFile.text().strip())
         settings.set("hydra_supp_scale", self.lineEdit_SuppScale.text().strip())
