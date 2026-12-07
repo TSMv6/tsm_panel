@@ -1,6 +1,6 @@
 [general]
 name=TSM Model Plugin
-version=3.04
+version=3.05
 date=2026-12-07
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
@@ -37,7 +37,7 @@ about=TSMv6 is Florida's Turnpike Enterprise State Model (TSM): a
 # disk is only when the plugin was copied/installed, not when the binary
 # was built -- About TSM Plugin reads these instead.
 engine_popsim=PopSyn 69c6117 2026-10-20
-engine_sdt=SDTModel f4e54fe 2026-12-07
+engine_sdt=SDTModel fd497f5 2026-12-07
 engine_ldt=LDTModel da5e3b6 2026-10-28
 engine_agentplans=agentPlans bd0ed99 2026-10-28
 engine_afdta=agentflow-dta 0eee50d 2026-12-04
@@ -61,6 +61,12 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.05 (2026-12-07): SDT auto sufficiency (zero / insufficient / sufficient
+    autos, used by non-mandatory tour frequency) is now computed from the
+    autos chosen by the auto ownership model instead of the input vehicle
+    count. Basis is selectable in model.toml [models] auto_sufficiency:
+    "adults" (default, Java/UEC) or "workers" (earlier rule). Base/review,
+    adults: maintenance tours -2.2%, escort +3.2% (SDTModel fd497f5).
     3.04 (2026-12-07): SDT Resident dialog: the phase checkboxes are replaced
     by four resident stages - 1 Work from home & usual locations, 2 Autos &
     telecommute, 3 Tours & daily pattern, 4 Stops & trips. "Start from" picks

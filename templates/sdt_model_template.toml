@@ -130,6 +130,10 @@ new_households_file = ""
 
 [models]
 run_resident_model              = {run_resident}
+# Auto sufficiency for tour frequency ("insufficient" = fewer autos than ...):
+# "adults" = Java/UEC definition (all persons except K-12 students and preschool
+# children); "workers" = earlier C++ rule.
+auto_sufficiency                = "adults"
 run_work_from_home              = {run_wfh}
 run_mandatory_models            = {run_mandatory}
 run_auto_ownership              = {run_auto_own}
