@@ -1,6 +1,6 @@
 [general]
 name=TSM Model Plugin
-version=3.03
+version=3.04
 date=2026-12-07
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
@@ -37,7 +37,7 @@ about=TSMv6 is Florida's Turnpike Enterprise State Model (TSM): a
 # disk is only when the plugin was copied/installed, not when the binary
 # was built -- About TSM Plugin reads these instead.
 engine_popsim=PopSyn 69c6117 2026-10-20
-engine_sdt=SDTModel 5cbf663 2026-12-07
+engine_sdt=SDTModel f4e54fe 2026-12-07
 engine_ldt=LDTModel da5e3b6 2026-10-28
 engine_agentplans=agentPlans bd0ed99 2026-10-28
 engine_afdta=agentflow-dta 0eee50d 2026-12-04
@@ -61,6 +61,16 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.04 (2026-12-07): SDT Resident dialog: the phase checkboxes are replaced
+    by four resident stages - 1 Work from home & usual locations, 2 Autos &
+    telecommute, 3 Tours & daily pattern, 4 Stops & trips. "Start from" picks
+    the first stage to run; earlier stages are read from the checkpoint file
+    (default <scenario>/sdt_resident_checkpoint.duckdb, user-defined, saved to
+    and read from). The box below it shows when each stage last ran, how long
+    it took, its settings, and flags stages built on an older upstream stage.
+    Resuming reproduces a full run exactly; a different population/sample or a
+    stale stage is refused (SDTModel f4e54fe). Shadow price options apply to
+    stage 1 only.
     3.03 (2026-12-07): SDT resident work from home / telecommute ported in
     full from the TSMv5 UEC (SDTModel 5cbf663): industry sector terms now
     apply (NAICSP1D), AllEmp_ALL accessibility and the noWorkFromHome /

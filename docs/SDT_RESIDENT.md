@@ -19,29 +19,28 @@ A **tour** is a closed loop that starts and ends at an anchor (usually home), e.
 *home → work → home*. Tours can carry intermediate **stops** (*home → daycare →
 work → store → home*), and each leg between stops is a **trip** with its own mode.
 
-The phases run **in sequence**, and each one **conditions** the next: auto
-ownership shapes mode choice; the chosen primary destination and time of day
-constrain where and when stops can be added; stops define the individual trips.
-This conditioning is why the phases must normally run together.
+The model runs in **four stages, in order**. Each stage is run for the whole
+population before the next one starts, and each one **conditions** the next:
+usual work locations shape auto ownership, auto ownership shapes mode choice,
+tours frame where and when stops can be added, and stops define the trips.
 
 ---
 
-## What each phase does
+## The four stages
 
-- **Work from Home** — decides which workers work from home on the simulation day,
-  removing their commute. Reflects the selected telework policy share.
-- **Auto Ownership** — number of vehicles available to each household.
-- **Vehicle Type** — the body type/age class of each household vehicle, used for
-  operating cost, toll, and value-of-time effects.
-- **Mandatory** — generation, primary destination, time of day, and mode for the
-  **anchor tours**: work and school. These are scheduled first because they frame
-  the rest of the day.
-- **Tour** — generation, destination, time of day, and mode for **non-mandatory**
-  tours (shopping, personal business, social/recreation, escort).
-- **Stop** — how many intermediate stops each tour has, **where** they are, and
-  **when** — turning each tour into a realistic multi-stop chain.
-- **Trip** — mode and details for each individual trip between stops, producing the
-  final trip records.
+1. **Work from home & usual locations** — which workers work from home (Telework
+   Policy), shadow pricing, and each worker's / student's usual work, university
+   or school zone.
+2. **Autos & telecommute** — vehicles owned by each household, the type of each
+   vehicle, and how often each worker telecommutes (and whether they do today).
+3. **Tours & daily pattern** — work, university and school tours, then escort,
+   maintenance and discretionary tours, and at-work subtours, each with a
+   destination, time of day and mode. Each person is then labeled with their
+   **daily pattern**: **M** (has a work/university/school tour), **N** (only other
+   tours) or **H** (stays home). Shares by person type and work status are written
+   to `sdt_resident_dap_summary_1.csv`.
+4. **Stops & trips** — stops on each tour (how many, purpose, where, when), the
+   mode of every trip, and the output files.
 
 ---
 
@@ -63,14 +62,36 @@ simulated workers and students in each zone match the zone's jobs and enrollment
 
 ---
 
-## Running specific phases
+## Starting from a later stage (checkpoint)
 
-By default **Run all phases** is on and the individual phases are locked — this is
-the correct setting for a full model run, because each phase depends on the ones
-before it. Uncheck **Run all phases** only when you want to **re-run or report on a
-specific phase** while reusing the upstream results (for diagnostics or calibration
-reporting). Selecting a downstream phase without its prerequisites will not produce
-a valid full-day result.
+Every stage saves its results to the **checkpoint file** (default
+`sdt_resident_checkpoint.duckdb` in the scenario folder; any path can be chosen,
+and the same file is both written and read). **Start from** picks the first stage
+to run; the run always continues to the end, and the stages before it are read
+from the checkpoint instead of being re-run.
+
+- **1 - full run** — use for a new population, land use or Telework Policy.
+- **2 - Autos & telecommute** — keeps work-from-home and usual locations (skips
+  shadow pricing, the longest step).
+- **3 - Tours** — keeps locations, autos and telecommute; e.g. a new skim in a
+  feedback iteration.
+- **4 - Stops & trips** — keeps all tours.
+
+A stage that runs **replaces** its own saved results; the stages after it run in
+the same run and are replaced too. The box under the checkpoint file shows, for
+each stage, **when it last ran**, how long it took, and the settings it used
+(Telework Policy, shadow prices, skim). A stage built on an older version of the
+stage before it is marked **out of date**. Use it to decide whether a resume is
+appropriate or a full run is needed.
+
+The run refuses to resume when the checkpoint was made from a different synthetic
+population or sample, or when a needed stage is missing or out of date. If the land
+use, skim or Telework Policy changed since stage 1, the run continues but logs a
+warning: the reused stages keep their earlier results. Shadow price settings apply
+only when starting from stage 1.
+
+With the same inputs, starting from a later stage gives exactly the same results as
+a full run.
 
 > **Tip:** Resident and Visitor can be run together (one run, shared skim read) or
 > independently — use the **Models to run** checkboxes.

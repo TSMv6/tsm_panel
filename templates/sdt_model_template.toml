@@ -106,6 +106,16 @@ result_store    = "{output_dir}/results.duckdb"
 resident_prefix = "sdt_resident"
 visitor_prefix  = "sdt_visitor"
 
+[checkpoint]
+# Resident stages: locations (WFH, shadow prices, usual work/school zones),
+# mobility (autos, vehicle types, telecommute), tours (+ daily pattern),
+# stops_trips. The run starts at start_from and always runs to the end; earlier
+# stages are read from `file`. Every stage that runs replaces its own tables in
+# `file` (DuckDB) and its row in stage_log (completed time, settings, inputs).
+# Set by the SDT Resident dialog "Start from" and "Checkpoint file".
+file       = "{checkpoint_file}"
+start_from = "{start_from}"
+
 [feedback_weights]
 enabled             = false
 input_file          = ""

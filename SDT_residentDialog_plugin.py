@@ -3,7 +3,8 @@ from qgis.PyQt.QtWidgets import QDialog, QFileDialog, QMessageBox
 from qgis.core import QgsProject
 from qgis.PyQt import uic  # For loading .ui dynamically
 from .tsm_settings import Config
-from .sdt_runner import run_sdt_models, default_shadow_price_file
+from .sdt_runner import (run_sdt_models, default_shadow_price_file, default_checkpoint_file,
+                         checkpoint_info, SDT_STAGE_TITLES)
 
 from .SDT_resident_ui import Ui_Dialog_SDTRes
 
@@ -38,12 +39,15 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         self.button_OkCancel.rejected.connect(self.cancel_action)
         self.Run_SDTRes.clicked.connect(lambda: self.run_SDT_resident(show_message=True))
 
-        # Resident phase checkboxes (greyed out while "Run all phases" is on).
-        self.phase_checkboxes = [self.cb_wfh, self.cb_autoOwn, self.cb_vehType,
-                                 self.cb_mandatory, self.cb_tour, self.cb_stop, self.cb_trip]
-        self.cb_runAllPhases.toggled.connect(self.toggle_phases)
-        self.cb_runResident.toggled.connect(self.toggle_phases)
-        self.toggle_phases()
+        # Resident stages: a run starts at the chosen stage and always runs to the
+        # end; earlier stages are read from the checkpoint file.
+        for i, title in enumerate(SDT_STAGE_TITLES, start=1):
+            self.comboBox_StartStage.addItem(f"{i} - {title}", i)
+        self.comboBox_StartStage.currentIndexChanged.connect(self.toggle_stage_controls)
+        self.cb_runResident.toggled.connect(self.toggle_stage_controls)
+        self.browse_Checkpoint.clicked.connect(self.select_checkpoint_file)
+        self.lineEdit_Checkpoint.editingFinished.connect(self.refresh_checkpoint_info)
+        self.btn_RefreshCheckpoint.clicked.connect(self.refresh_checkpoint_info)
 
         # Prefill from Config
         if settings.get("landuse_layer"):
@@ -68,25 +72,26 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
                                           or default_shadow_price_file(settings))
         self.toggle_shadow_price_file()
 
-        # Model-selection + phase checkboxes (Resident, Visitor, Run-all, phases).
-        # Persisted in Config so the dialog remembers them across open/close.
+        # Model-selection checkboxes (Resident, Visitor), persisted in Config.
         self._cb_settings = {
-            "sdt_run_resident":    self.cb_runResident,
-            "sdt_run_visitor":     self.cb_runVisitor,
-            "sdt_run_all_phases":  self.cb_runAllPhases,
-            "sdt_phase_wfh":       self.cb_wfh,
-            "sdt_phase_auto_own":  self.cb_autoOwn,
-            "sdt_phase_veh_type":  self.cb_vehType,
-            "sdt_phase_mandatory": self.cb_mandatory,
-            "sdt_phase_tour":      self.cb_tour,
-            "sdt_phase_stop":      self.cb_stop,
-            "sdt_phase_trip":      self.cb_trip,
+            "sdt_run_resident": self.cb_runResident,
+            "sdt_run_visitor":  self.cb_runVisitor,
         }
         for key, cb in self._cb_settings.items():
             v = settings.get(key)
             if v is not None:
                 cb.setChecked(bool(v))
-        self.toggle_phases()  # reflect restored state in the enabled/disabled phases
+
+        # Stage + checkpoint file (default: <scenario>/sdt_resident_checkpoint.duckdb)
+        try:
+            start = int(settings.get("sdt_start_stage") or 1)
+        except (TypeError, ValueError):
+            start = 1
+        self.comboBox_StartStage.setCurrentIndex(max(0, min(start, len(SDT_STAGE_TITLES)) - 1))
+        self.lineEdit_Checkpoint.setText(settings.get("sdt_checkpoint_file")
+                                         or default_checkpoint_file(self.lineEdit_OutDir.text()))
+        self.toggle_stage_controls()
+        self.refresh_checkpoint_info()
 
     def _load_help_doc(self, md_path):
         try:
@@ -102,38 +107,56 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
 
     def toggle_shadow_price_file(self):
         """The shadow price file is an input only when prices are not generated."""
-        use_file = not self.cb_generateShadowPrices.isChecked()
+        use_file = (not self.cb_generateShadowPrices.isChecked()
+                    and self.cb_generateShadowPrices.isEnabled())
         self.lineEdit_ShadowPrice.setEnabled(use_file)
         self.browse_ShadowPrice.setEnabled(use_file)
 
-    def toggle_phases(self):
-        """Phases apply only to a resident run; individual phases are editable
-        only when 'Run all phases' is off."""
+    def _start_stage(self):
+        return int(self.comboBox_StartStage.currentData() or 1)
+
+    def toggle_stage_controls(self):
+        """Stages apply to a resident run. Shadow prices belong to stage 1, so
+        their controls are off when the run starts at a later stage (the
+        checkpoint's shadow prices and locations are reused)."""
         resident_on = self.cb_runResident.isChecked()
-        self.phasesGB.setEnabled(resident_on)
-        individual = resident_on and not self.cb_runAllPhases.isChecked()
-        for cb in self.phase_checkboxes:
-            cb.setEnabled(individual)
+        self.stageGB.setEnabled(resident_on)
+        stage1 = resident_on and self._start_stage() == 1
+        self.cb_generateShadowPrices.setEnabled(stage1)
+        self.toggle_shadow_price_file()
+
+    def select_checkpoint_file(self):
+        start_dir = os.path.dirname(self.lineEdit_Checkpoint.text()) or self.lineEdit_OutDir.text()
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Checkpoint file (saved to and read from)", start_dir,
+            "DuckDB (*.duckdb);; All Files (*)",
+            options=QFileDialog.Option.DontConfirmOverwrite)
+        if path:
+            self.lineEdit_Checkpoint.setText(path)
+            self.refresh_checkpoint_info()
+
+    def refresh_checkpoint_info(self):
+        """Show which stages the checkpoint holds and when they last ran."""
+        self.checkpointInfo.setPlainText(
+            checkpoint_info(self.lineEdit_Checkpoint.text().strip()))
 
     def _model_flags(self):
         resident = self.cb_runResident.isChecked()
-        run_all = self.cb_runAllPhases.isChecked()
-
-        def phase(cb):
-            return resident and (run_all or cb.isChecked())
-
         visitor = self.cb_runVisitor.isChecked()
+        # All resident models run; which stages actually run is set by
+        # start_stage (earlier stages come from the checkpoint).
         return {
             "resident": resident,
-            "wfh": phase(self.cb_wfh),
-            "auto_own": phase(self.cb_autoOwn),
-            "veh_type": phase(self.cb_vehType),
-            "mandatory": phase(self.cb_mandatory),
-            "tour": phase(self.cb_tour),
-            "stop": phase(self.cb_stop),
-            "trip": phase(self.cb_trip),
+            "wfh": resident,
+            "auto_own": resident,
+            "veh_type": resident,
+            "mandatory": resident,
+            "tour": resident,
+            "stop": resident,
+            "trip": resident,
             "visitor": visitor,
             "visitor_veh": visitor,
+            "start_stage": self._start_stage(),
         }
 
     def _sync_config(self):
@@ -151,9 +174,11 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         settings.set("sdt_shadow_price_file", self.lineEdit_ShadowPrice.text().strip())
         if self.lineEdit_OutDir.text():
             settings.set("scenarioDir", self.lineEdit_OutDir.text())
-        # Persist the model-selection + phase checkboxes (incl. Visitor).
+        # Persist the model-selection checkboxes and the resident stage settings.
         for key, cb in getattr(self, "_cb_settings", {}).items():
             settings.set(key, cb.isChecked())
+        settings.set("sdt_start_stage", self._start_stage())
+        settings.set("sdt_checkpoint_file", self.lineEdit_Checkpoint.text().strip())
 
     def update_settings(self):
         self._sync_config()
@@ -179,7 +204,18 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         if not (self.cb_runResident.isChecked() or self.cb_runVisitor.isChecked()):
             QMessageBox.critical(self, "Error", "Select at least one model to run (Resident and/or Visitor).")
             return False
-        if self.cb_runResident.isChecked() and not self.cb_generateShadowPrices.isChecked():
+        resident_start = self._start_stage() if self.cb_runResident.isChecked() else 1
+        ck_file = self.lineEdit_Checkpoint.text().strip()
+        if self.cb_runResident.isChecked() and not ck_file:
+            QMessageBox.critical(self, "Error", "Please set a checkpoint file (stages are saved to it).")
+            return False
+        if resident_start > 1 and not os.path.isfile(ck_file):
+            QMessageBox.critical(self, "Error",
+                                 f"Starting from stage {resident_start} reuses the checkpoint, but the "
+                                 f"file does not exist:\n{ck_file}\n\nStart from stage 1 to create it.")
+            return False
+        if resident_start == 1 and self.cb_runResident.isChecked() and \
+                not self.cb_generateShadowPrices.isChecked():
             sp_file = self.lineEdit_ShadowPrice.text().strip()
             if not sp_file or not os.path.isfile(sp_file):
                 QMessageBox.critical(self, "Error",
@@ -189,6 +225,7 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
 
         self._sync_config()
         ok, msg = run_sdt_models(self._model_flags())
+        self.refresh_checkpoint_info()
         if not ok:
             QMessageBox.critical(self, "Error", msg)
             return False

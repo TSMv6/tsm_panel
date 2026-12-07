@@ -20,6 +20,42 @@ def _fwd(path):
     return str(path).replace("\\", "/")
 
 
+# Resident stages (sdt-run [checkpoint] start_from). A run starts at the chosen
+# stage and always runs to the end; earlier stages come from the checkpoint.
+SDT_STAGE_TITLES = [
+    "Work from home & usual locations (full run)",
+    "Autos & telecommute",
+    "Tours & daily pattern",
+    "Stops & trips",
+]
+SDT_STAGE_NAMES = ["locations", "mobility", "tours", "stops_trips"]
+CHECKPOINT_FILE_NAME = "sdt_resident_checkpoint.duckdb"
+
+
+def default_checkpoint_file(scenario_dir):
+    """Default checkpoint: <scenario>/sdt_resident_checkpoint.duckdb."""
+    return _fwd(os.path.join(scenario_dir, CHECKPOINT_FILE_NAME)) if scenario_dir else ""
+
+
+def checkpoint_info(path):
+    """Text summary of the stages saved in a checkpoint (sdt-run --checkpoint-info)."""
+    if not path:
+        return "No checkpoint file set."
+    if not os.path.isfile(path):
+        return (f"Checkpoint file: {path}\n  (does not exist yet - a run starting "
+                "from stage 1 creates it)")
+    sdt_exe = Config().app_exe("sdt/sdt-run.exe")
+    if not os.path.exists(sdt_exe):
+        return f"sdt-run.exe not found at: {sdt_exe}"
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        r = subprocess.run([sdt_exe, "--checkpoint-info", path], capture_output=True,
+                           text=True, timeout=60, creationflags=flags)
+        return (r.stdout or r.stderr or "").strip() or "(no information)"
+    except Exception as e:
+        return f"Could not read checkpoint: {e}"
+
+
 def default_shadow_price_file(settings=None):
     """Default fixed shadow price file used when shadow prices are not generated:
     {tsm_location}/Inputs/shadowPrices/shadowPrices.csv."""
@@ -105,9 +141,16 @@ def run_sdt_models(flags):
                                "shadowPrices_TSMv4_3.csv")
         shadow_input = sp_scenario if os.path.exists(sp_scenario) else sp_seed
         print("SDT shadow prices: generated (start from %s)" % shadow_input)
-    else:
+    # Resident stage + checkpoint (stages before start_stage are read from it).
+    start_stage = int(flags.get("start_stage") or 1)
+    checkpoint_file = settings.get("sdt_checkpoint_file") or default_checkpoint_file(scenario_dir)
+    if run_resident and start_stage > 1 and not os.path.isfile(checkpoint_file):
+        return False, (f"Starting from stage {start_stage} needs the checkpoint file, "
+                       f"which does not exist:\n{checkpoint_file}")
+    if not sp_generate:
         shadow_input = settings.get("sdt_shadow_price_file") or default_shadow_price_file(settings)
-        if run_resident and not os.path.isfile(shadow_input):
+        # Shadow prices are only read in stage 1.
+        if run_resident and start_stage == 1 and not os.path.isfile(shadow_input):
             return False, ("Shadow prices are not being generated, so a shadow price file is "
                            f"required.\nFile not found: {shadow_input}")
         print("SDT shadow prices: fixed file %s (no calibration)" % shadow_input)
@@ -124,6 +167,8 @@ def run_sdt_models(flags):
         "{output_dir}": _fwd(scenario_dir).rstrip("/"),
         "{shadow_input}": _fwd(shadow_input),
         "{sp_enabled}": "true" if sp_generate else "false",
+        "{checkpoint_file}": _fwd(checkpoint_file),
+        "{start_from}": SDT_STAGE_NAMES[max(1, min(start_stage, 4)) - 1],
         "{skim}": _fwd(skim_file),
         "{wfh_share}": str(wfh_share),
         "{year}": str(year),
