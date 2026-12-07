@@ -1,6 +1,6 @@
 """Shared SDT run logic for the resident and visitor dialogs.
 
-The SDT engine is a single exe (`sdt-run.exe --config model.toml`); resident and
+The SDT engine is a single exe (`sdt-run.exe --config <scenario>/SDT_resident_model.toml`); resident and
 visitor are toggled via the [models] flags. Either dialog can request a resident
 run, a visitor run, or both — when both are requested a single process runs them
 so the skims are read only once (the expensive step).
@@ -113,7 +113,7 @@ def run_sdt_models(flags):
     except Exception as e:
         return False, f"Land-use prep failed: {e}"
 
-    # ---- 2) Generate config/sdt/model.toml from the template -------------
+    # ---- 2) Generate <scenario>/SDT_resident_model.toml from the template
     syn_hh = settings.get("synHH_file") or os.path.join(scenario_dir, "Combined", "synthetic_households.csv")
     syn_per = settings.get("synPer_file") or os.path.join(scenario_dir, "Combined", "synthetic_persons.csv")
     telework = settings.get("telework_share") or "15%"
@@ -185,24 +185,25 @@ def run_sdt_models(flags):
         "{run_visitor_veh}": "true" if flags.get("visitor_veh") else "false",
     }
 
-    # Write the generated model.toml under the PLUGIN's config (next to the
-    # coefficient/parameter dirs it references), not under tsm_location.
+    # The generated run config is SCENARIO-specific, so it is written to the
+    # scenario directory (SDT_resident_model.toml), never into the plugin. The
+    # coefficient/parameter dirs it references stay in the plugin and resolve
+    # against project_dir (absolute), not against this file's location.
     template = os.path.join(plugin_dir, "templates", "sdt_model_template.toml")
-    config_sdt = os.path.join(plugin_dir, "config", "sdt")
-    model_toml = os.path.join(config_sdt, "model.toml")
+    model_toml = os.path.join(scenario_dir, "SDT_resident_model.toml")
     try:
         with open(template, "r", encoding="utf-8") as f:
             text = f.read()
         for k, v in repl.items():
             text = text.replace(k, v)
-        os.makedirs(config_sdt, exist_ok=True)
+        os.makedirs(scenario_dir, exist_ok=True)
         with open(model_toml, "w", encoding="utf-8") as f:
             f.write(text)
         print(f"Wrote SDT config: {model_toml}")
     except Exception as e:
-        return False, f"Error writing model.toml: {e}"
+        return False, f"Error writing SDT_resident_model.toml: {e}"
 
-    # ---- 3) Run sdt-run.exe --config model.toml --------------------------
+    # ---- 3) Run sdt-run.exe --config SDT_resident_model.toml ------------
     sdt_exe = settings.app_exe("sdt/sdt-run.exe")
     if not os.path.exists(sdt_exe):
         return False, f"sdt-run.exe not found at: {sdt_exe}"

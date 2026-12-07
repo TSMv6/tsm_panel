@@ -21,5 +21,3 @@ Thumbs.db
 # Large binaries are shipped via GitHub Releases, not committed to source.
 # Apps/
 
-# generated SDT run config
-config/sdt/model.toml

@@ -1,6 +1,6 @@
 [general]
 name=TSM Model Plugin
-version=3.05
+version=3.06
 date=2026-12-07
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
@@ -61,6 +61,9 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.06 (2026-12-07): the generated SDT run config is scenario-specific, so it
+    is now written to <scenario>/SDT_resident_model.toml instead of the
+    plugin's config/sdt/model.toml; the config/sdt folder is removed.
     3.05 (2026-12-07): SDT auto sufficiency (zero / insufficient / sufficient
     autos, used by non-mandatory tour frequency) is now computed from the
     autos chosen by the auto ownership model instead of the input vehicle
