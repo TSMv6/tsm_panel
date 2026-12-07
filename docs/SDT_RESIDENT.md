@@ -45,6 +45,24 @@ This conditioning is why the phases must normally run together.
 
 ---
 
+## Shadow prices
+
+Shadow prices adjust work, university and school destination attractiveness so the
+simulated workers and students in each zone match the zone's jobs and enrollment.
+
+- **Generate shadow prices** (checked, default) — the model calibrates shadow
+  prices during the run and writes them to the scenario folder (`shadowPrices`).
+  The next run of the same scenario starts from that file. This adds the shadow
+  pricing iterations to the run time.
+- **Unchecked** — no calibration. The model reads the shadow price file given next
+  to the checkbox (default `Inputs/shadowPrices/shadowPrices.csv` under the TSM
+  location) and uses it as-is; nothing is written back. Use this to hold mandatory
+  destinations fixed across alternatives or to save run time. The run will not
+  start if the file does not exist. A scenario's own `shadowPrices` file can be
+  copied into Inputs to serve as the fixed file.
+
+---
+
 ## Running specific phases
 
 By default **Run all phases** is on and the individual phases are locked — this is

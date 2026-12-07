@@ -58,7 +58,11 @@ share = {wfh_share}
 # NB: the SP loop still converges only to RMSE ~0.32 against a 0.01 target --
 # it draws with an empty CoeffTable (size terms, no utility), a documented open
 # bug -- so the prices are directionally right but not converged.
-enabled        = true
+# Set by the SDT Resident dialog "Generate shadow prices" (default on).
+# false = no calibration: input_file is the user's fixed shadow price file
+# (default {tsm_location}/Inputs/shadowPrices/shadowPrices.csv), it is applied
+# as-is, nothing is written, and the run stops if the file is missing.
+enabled        = {sp_enabled}
 max_iterations = 10
 rmse_target    = 0.01
 damp_factor    = 1.0

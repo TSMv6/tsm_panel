@@ -3,7 +3,7 @@ from qgis.PyQt.QtWidgets import QDialog, QFileDialog, QMessageBox
 from qgis.core import QgsProject
 from qgis.PyQt import uic  # For loading .ui dynamically
 from .tsm_settings import Config
-from .sdt_runner import run_sdt_models
+from .sdt_runner import run_sdt_models, default_shadow_price_file
 
 from .SDT_resident_ui import Ui_Dialog_SDTRes
 
@@ -28,6 +28,8 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         self.browse_SynPer.clicked.connect(lambda: self.select_file(self.lineEdit_SynPer, "open"))
         self.browse_Skim.clicked.connect(lambda: self.select_file(self.lineEdit_Skim, "open"))
         self.browse_SDTOut.clicked.connect(lambda: self.select_directory(self.lineEdit_OutDir))
+        self.browse_ShadowPrice.clicked.connect(lambda: self.select_file(self.lineEdit_ShadowPrice, "open"))
+        self.cb_generateShadowPrices.toggled.connect(self.toggle_shadow_price_file)
 
         self.comboBox_TeleworkShare.addItems(["7%", "10%", "15%", "20%", "25%"])
         self.comboBox_TeleworkShare.setCurrentText("15%")
@@ -58,6 +60,13 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
             self.comboBox_TeleworkShare.setCurrentText(settings.get("telework_share"))
         if settings.get("scenarioDir"):
             self.lineEdit_OutDir.setText(settings.get("scenarioDir"))
+        # Shadow prices: generate (calibrate, write to the scenario folder) or
+        # read a fixed file, by default from {tsm_location}/Inputs/shadowPrices.
+        sp_gen = settings.get("sdt_shadow_pricing")
+        self.cb_generateShadowPrices.setChecked(True if sp_gen is None else bool(sp_gen))
+        self.lineEdit_ShadowPrice.setText(settings.get("sdt_shadow_price_file")
+                                          or default_shadow_price_file(settings))
+        self.toggle_shadow_price_file()
 
         # Model-selection + phase checkboxes (Resident, Visitor, Run-all, phases).
         # Persisted in Config so the dialog remembers them across open/close.
@@ -90,6 +99,12 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
             self.textBrowser.setMarkdown(md)
         else:
             self.textBrowser.setPlainText(md)
+
+    def toggle_shadow_price_file(self):
+        """The shadow price file is an input only when prices are not generated."""
+        use_file = not self.cb_generateShadowPrices.isChecked()
+        self.lineEdit_ShadowPrice.setEnabled(use_file)
+        self.browse_ShadowPrice.setEnabled(use_file)
 
     def toggle_phases(self):
         """Phases apply only to a resident run; individual phases are editable
@@ -132,6 +147,8 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         settings.set("synPer_file", self.lineEdit_SynPer.text())
         settings.set("skim_file", self.lineEdit_Skim.text())
         settings.set("telework_share", self.comboBox_TeleworkShare.currentText())
+        settings.set("sdt_shadow_pricing", self.cb_generateShadowPrices.isChecked())
+        settings.set("sdt_shadow_price_file", self.lineEdit_ShadowPrice.text().strip())
         if self.lineEdit_OutDir.text():
             settings.set("scenarioDir", self.lineEdit_OutDir.text())
         # Persist the model-selection + phase checkboxes (incl. Visitor).
@@ -162,6 +179,13 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         if not (self.cb_runResident.isChecked() or self.cb_runVisitor.isChecked()):
             QMessageBox.critical(self, "Error", "Select at least one model to run (Resident and/or Visitor).")
             return False
+        if self.cb_runResident.isChecked() and not self.cb_generateShadowPrices.isChecked():
+            sp_file = self.lineEdit_ShadowPrice.text().strip()
+            if not sp_file or not os.path.isfile(sp_file):
+                QMessageBox.critical(self, "Error",
+                                     "Shadow prices are not being generated, so a shadow price file is "
+                                     f"required.\nFile not found: {sp_file or '(none)'}")
+                return False
 
         self._sync_config()
         ok, msg = run_sdt_models(self._model_flags())

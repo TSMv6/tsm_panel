@@ -1,31 +1,46 @@
-﻿# SDT Model — telecommute_freq coefficients
-# Auto-split from resident_coefficients.toml
+# SDT Model — telecommute frequency coefficients
+# Source: ResidentTelecommuteFrequency.xls (TSMv5), sheet telecommute_freq.
+#   UEC Alt1 less_than_1_day -> alt 0 (reference), Alt2 1_day -> alt 1,
+#   Alt3 2_days -> alt 2, Alt4 3_days -> alt 3, Alt5 4_plus_days -> alt 4.
+# ids are UEC row numbers ("No" column).
+#
+# Variables:
+#   children_0_5   household has a person aged 5 or under
+#   one_adult_hh   household has exactly one person aged 18+
+#   female, part_time, income_60_100k (60,000-100,000 incl.), autos_1, autos_3plus
+#   dist_to_work   skim distance (miles) home -> usual work zone
+#   pt_industry_<sector>, pt_occ_<group>  part-time workers only (UEC rows 14-35)
+#   ft_industry_<sector>, ft_occ_<group>  full-time workers only (UEC rows 36-57)
+#   (sector/group keys: see SDTModel src/models/resident/WorkerSectors.hpp)
+# UEC row 5 (noTelecommute==1 -> -999 on alts 1-4) is applied in code from the
+# land-use column noTelecommute.
 
 [telecommute_freq]
 model_name  = "telecommute_freq"
 description = "MNL: telecommute frequency (5 alternatives)"
-version     = "1.0"
-source_file = "ResidentTelecommuteFrequency__telecommute_freq.csv"
+version     = "2.0"
+source_file = "ResidentTelecommuteFrequency.xls"
 
 [[telecommute_freq.alternatives]]
-alt = 0  # <1 day/week (reference)
+alt = 0  # less than 1 day/week (reference)
 purpose = -1
 segment = -1
-coefficients = [{ id=1, label="constant", value=0.0 }]
+coefficients = [{ id=0, label="constant", value=0.0 }]
 
 [[telecommute_freq.alternatives]]
 alt = 1  # 1 day/week
 purpose = -1
 segment = -1
 coefficients = [
-  { id=4,  label="children_0_5",        value= 0.0 },
-  { id=5,  label="one_adult_hh",        value= 0.230798763869585 },
-  { id=7,  label="part_time",           value=-0.164765705464798 },
-  { id=8,  label="income_60_100k",      value= 0.354958213898335 },
-  { id=9,  label="autos_1",             value=-0.203712629630474 },
-  { id=10, label="autos_3plus",         value=-0.236654825812298 },
-  { id=11, label="dist_to_work",        value= 0.0065817284180437 },
-  { id=56, label="constant",            value=-2.54887072156132 },
+  { id=6, label="children_0_5", value=0.0 },
+  { id=7, label="one_adult_hh", value=0.230798763869585 },
+  { id=8, label="female", value=0.0 },
+  { id=9, label="part_time", value=-0.164765705464798 },
+  { id=10, label="income_60_100k", value=0.354958213898335 },
+  { id=11, label="autos_1", value=-0.203712629630474 },
+  { id=12, label="autos_3plus", value=-0.236654825812298 },
+  { id=13, label="dist_to_work", value=0.0065817284180437 },
+  { id=58, label="constant", value=-2.54887072156132 },
 ]
 
 [[telecommute_freq.alternatives]]
@@ -33,11 +48,37 @@ alt = 2  # 2 days/week
 purpose = -1
 segment = -1
 coefficients = [
-  { id=4,  label="children_0_5",        value=-0.328269717501872 },
-  { id=7,  label="part_time",           value=-0.164765705464798 },
-  { id=10, label="autos_3plus",         value=-0.267343171343732 },
-  { id=11, label="dist_to_work",        value= 0.011270292473366 },
-  { id=56, label="constant",            value=-1.53396207342891 },
+  { id=6, label="children_0_5", value=-0.328269717501872 },
+  { id=7, label="one_adult_hh", value=0.0 },
+  { id=8, label="female", value=0.0 },
+  { id=9, label="part_time", value=-0.164765705464798 },
+  { id=10, label="income_60_100k", value=0.0 },
+  { id=11, label="autos_1", value=0.0 },
+  { id=12, label="autos_3plus", value=-0.267343171343732 },
+  { id=13, label="dist_to_work", value=0.011270292473366 },
+  { id=58, label="constant", value=-1.53396207342891 },
+  { id=14, label="pt_industry_extraction", value=0.0 },
+  { id=15, label="pt_industry_utilities_const", value=-0.447570394466872 },
+  { id=16, label="pt_industry_manufacturing", value=-0.134988507510254 },
+  { id=17, label="pt_industry_wholesale", value=-0.170081697122105 },
+  { id=18, label="pt_industry_retail", value=-0.979011145586184 },
+  { id=19, label="pt_industry_transport", value=-0.512458348718336 },
+  { id=20, label="pt_industry_info_finance", value=0.482679769597987 },
+  { id=21, label="pt_industry_professional", value=0.6050696662744 },
+  { id=22, label="pt_industry_admin", value=0.232233306223338 },
+  { id=23, label="pt_industry_education_health", value=-0.565819337473567 },
+  { id=24, label="pt_industry_arts_rec", value=-0.499884874704149 },
+  { id=25, label="pt_industry_accommodation", value=-1.05367586239821 },
+  { id=26, label="pt_industry_other_public", value=-0.437577960988812 },
+  { id=27, label="pt_occ_mgmt_finance", value=0.424899545149796 },
+  { id=28, label="pt_occ_computer_engineering", value=0.597437791157569 },
+  { id=29, label="pt_occ_edu_legal_arts", value=0.0 },
+  { id=30, label="pt_occ_healthcare", value=-0.473699336853808 },
+  { id=31, label="pt_occ_service", value=-0.938707836788399 },
+  { id=32, label="pt_occ_sales", value=0.251105159015778 },
+  { id=33, label="pt_occ_office_admin", value=0.136711194087823 },
+  { id=34, label="pt_occ_nat_resources_const", value=-0.952231568442881 },
+  { id=35, label="pt_occ_production_transport", value=-1.05652307936763 },
 ]
 
 [[telecommute_freq.alternatives]]
@@ -45,11 +86,59 @@ alt = 3  # 3 days/week
 purpose = -1
 segment = -1
 coefficients = [
-  { id=4,  label="children_0_5",        value=-0.328269717501872 },
-  { id=7,  label="part_time",           value=-0.164765705464798 },
-  { id=10, label="autos_3plus",         value=-0.267343171343732 },
-  { id=11, label="dist_to_work",        value= 0.011270292473366 },
-  { id=56, label="constant",            value=-2.3020282821315265 },
+  { id=6, label="children_0_5", value=-0.328269717501872 },
+  { id=7, label="one_adult_hh", value=0.0 },
+  { id=8, label="female", value=0.0 },
+  { id=9, label="part_time", value=-0.164765705464798 },
+  { id=10, label="income_60_100k", value=0.0 },
+  { id=11, label="autos_1", value=0.0 },
+  { id=12, label="autos_3plus", value=-0.267343171343732 },
+  { id=13, label="dist_to_work", value=0.011270292473366 },
+  { id=58, label="constant", value=-2.30202828213153 },
+  { id=14, label="pt_industry_extraction", value=0.0 },
+  { id=15, label="pt_industry_utilities_const", value=-0.447570394466872 },
+  { id=16, label="pt_industry_manufacturing", value=-0.134988507510254 },
+  { id=17, label="pt_industry_wholesale", value=-0.170081697122105 },
+  { id=18, label="pt_industry_retail", value=-0.979011145586184 },
+  { id=19, label="pt_industry_transport", value=-0.512458348718336 },
+  { id=20, label="pt_industry_info_finance", value=0.482679769597987 },
+  { id=21, label="pt_industry_professional", value=0.6050696662744 },
+  { id=22, label="pt_industry_admin", value=0.232233306223338 },
+  { id=23, label="pt_industry_education_health", value=-0.565819337473567 },
+  { id=24, label="pt_industry_arts_rec", value=-0.499884874704149 },
+  { id=25, label="pt_industry_accommodation", value=-1.05367586239821 },
+  { id=26, label="pt_industry_other_public", value=-0.437577960988812 },
+  { id=27, label="pt_occ_mgmt_finance", value=0.424899545149796 },
+  { id=28, label="pt_occ_computer_engineering", value=0.597437791157569 },
+  { id=29, label="pt_occ_edu_legal_arts", value=0.0 },
+  { id=30, label="pt_occ_healthcare", value=-0.473699336853808 },
+  { id=31, label="pt_occ_service", value=-0.938707836788399 },
+  { id=32, label="pt_occ_sales", value=0.251105159015778 },
+  { id=33, label="pt_occ_office_admin", value=0.136711194087823 },
+  { id=34, label="pt_occ_nat_resources_const", value=-0.952231568442881 },
+  { id=35, label="pt_occ_production_transport", value=-1.05652307936763 },
+  { id=36, label="ft_industry_extraction", value=0.0 },
+  { id=37, label="ft_industry_utilities_const", value=-0.447570394466872 },
+  { id=38, label="ft_industry_manufacturing", value=-0.134988507510254 },
+  { id=39, label="ft_industry_wholesale", value=-0.170081697122105 },
+  { id=40, label="ft_industry_retail", value=-0.979011145586184 },
+  { id=41, label="ft_industry_transport", value=-0.512458348718336 },
+  { id=42, label="ft_industry_info_finance", value=0.482679769597987 },
+  { id=43, label="ft_industry_professional", value=0.6050696662744 },
+  { id=44, label="ft_industry_admin", value=0.232233306223338 },
+  { id=45, label="ft_industry_education_health", value=-0.565819337473567 },
+  { id=46, label="ft_industry_arts_rec", value=-0.499884874704149 },
+  { id=47, label="ft_industry_accommodation", value=-1.05367586239821 },
+  { id=48, label="ft_industry_other_public", value=-0.437577960988812 },
+  { id=49, label="ft_occ_mgmt_finance", value=0.424899545149796 },
+  { id=50, label="ft_occ_computer_engineering", value=0.597437791157569 },
+  { id=51, label="ft_occ_edu_legal_arts", value=0.0 },
+  { id=52, label="ft_occ_healthcare", value=-0.473699336853808 },
+  { id=53, label="ft_occ_service", value=-0.938707836788399 },
+  { id=54, label="ft_occ_sales", value=0.251105159015778 },
+  { id=55, label="ft_occ_office_admin", value=0.136711194087823 },
+  { id=56, label="ft_occ_nat_resources_const", value=-0.952231568442881 },
+  { id=57, label="ft_occ_production_transport", value=-1.05652307936763 },
 ]
 
 [[telecommute_freq.alternatives]]
@@ -57,16 +146,87 @@ alt = 4  # 4+ days/week
 purpose = -1
 segment = -1
 coefficients = [
-  { id=4,  label="children_0_5",        value=-0.328269717501872 },
-  { id=7,  label="part_time",           value=-0.164765705464798 },
-  { id=10, label="autos_3plus",         value=-0.508628185131639 },
-  { id=11, label="dist_to_work",        value= 0.011270292473366 },
-  { id=56, label="constant",            value=-2.715968358893447 },
+  { id=6, label="children_0_5", value=-0.328269717501872 },
+  { id=7, label="one_adult_hh", value=0.0 },
+  { id=8, label="female", value=0.0 },
+  { id=9, label="part_time", value=-0.164765705464798 },
+  { id=10, label="income_60_100k", value=0.0 },
+  { id=11, label="autos_1", value=0.0 },
+  { id=12, label="autos_3plus", value=-0.508628185131639 },
+  { id=13, label="dist_to_work", value=0.011270292473366 },
+  { id=58, label="constant", value=-2.71596835889345 },
+  { id=14, label="pt_industry_extraction", value=0.0 },
+  { id=15, label="pt_industry_utilities_const", value=-0.447570394466872 },
+  { id=16, label="pt_industry_manufacturing", value=-0.134988507510254 },
+  { id=17, label="pt_industry_wholesale", value=-0.170081697122105 },
+  { id=18, label="pt_industry_retail", value=-0.979011145586184 },
+  { id=19, label="pt_industry_transport", value=-0.512458348718336 },
+  { id=20, label="pt_industry_info_finance", value=0.482679769597987 },
+  { id=21, label="pt_industry_professional", value=0.6050696662744 },
+  { id=22, label="pt_industry_admin", value=0.232233306223338 },
+  { id=23, label="pt_industry_education_health", value=-0.565819337473567 },
+  { id=24, label="pt_industry_arts_rec", value=-0.499884874704149 },
+  { id=25, label="pt_industry_accommodation", value=-1.05367586239821 },
+  { id=26, label="pt_industry_other_public", value=-0.437577960988812 },
+  { id=27, label="pt_occ_mgmt_finance", value=0.424899545149796 },
+  { id=28, label="pt_occ_computer_engineering", value=0.597437791157569 },
+  { id=29, label="pt_occ_edu_legal_arts", value=0.0 },
+  { id=30, label="pt_occ_healthcare", value=-0.473699336853808 },
+  { id=31, label="pt_occ_service", value=-0.938707836788399 },
+  { id=32, label="pt_occ_sales", value=0.251105159015778 },
+  { id=33, label="pt_occ_office_admin", value=0.136711194087823 },
+  { id=34, label="pt_occ_nat_resources_const", value=-0.952231568442881 },
+  { id=35, label="pt_occ_production_transport", value=-1.05652307936763 },
+  { id=36, label="ft_industry_extraction", value=0.0 },
+  { id=37, label="ft_industry_utilities_const", value=-0.447570394466872 },
+  { id=38, label="ft_industry_manufacturing", value=-0.134988507510254 },
+  { id=39, label="ft_industry_wholesale", value=-0.170081697122105 },
+  { id=40, label="ft_industry_retail", value=-0.979011145586184 },
+  { id=41, label="ft_industry_transport", value=-0.512458348718336 },
+  { id=42, label="ft_industry_info_finance", value=0.482679769597987 },
+  { id=43, label="ft_industry_professional", value=0.6050696662744 },
+  { id=44, label="ft_industry_admin", value=0.232233306223338 },
+  { id=45, label="ft_industry_education_health", value=-0.565819337473567 },
+  { id=46, label="ft_industry_arts_rec", value=-0.499884874704149 },
+  { id=47, label="ft_industry_accommodation", value=-1.05367586239821 },
+  { id=48, label="ft_industry_other_public", value=-0.437577960988812 },
+  { id=49, label="ft_occ_mgmt_finance", value=0.424899545149796 },
+  { id=50, label="ft_occ_computer_engineering", value=0.597437791157569 },
+  { id=51, label="ft_occ_edu_legal_arts", value=0.0 },
+  { id=52, label="ft_occ_healthcare", value=-0.473699336853808 },
+  { id=53, label="ft_occ_service", value=-0.938707836788399 },
+  { id=54, label="ft_occ_sales", value=0.251105159015778 },
+  { id=55, label="ft_occ_office_admin", value=0.136711194087823 },
+  { id=56, label="ft_occ_nat_resources_const", value=-0.952231568442881 },
+  { id=57, label="ft_occ_production_transport", value=-1.05652307936763 },
 ]
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# MANDATORY TOUR FREQUENCY
-# Source: ResidentMandatoryTourFrequency__Model.csv
-# Single-alternative model (Alt FILE): each row contributes to chosen alt utility.
-# Encoded here as ASCs per tour-pattern alternative.
-# ═══════════════════════════════════════════════════════════════════════════════
+# ── Telecommute scenario constants (UEC rows 59-66) ─────────────────────────
+# Added to alts 1-4 (ft_constants for full-time, pt_constants for part-time
+# workers). Selected by model.toml [telecommute] share, which defaults to
+# [wfh] share (GUI "Telework Policy"). 0.15 is the base run: no constants.
+
+[[telecommute_freq.scenarios]]
+share = 0.07
+ft_constants = [-0.318181616295646, -1.75238189832947, -1.10948253141426, -1.59882229000548]   # UEC row 59
+pt_constants = [-1.39267672074113, -1.98069029019757, -1.22066406811986, -0.709788733291395]   # UEC row 60
+
+[[telecommute_freq.scenarios]]
+share = 0.10
+ft_constants = [-0.331050211363179, -1.75750790466421, -0.745969197795849, -1.23735886722051]   # UEC row 61
+pt_constants = [-1.36037346059863, -1.60434340543466, -0.797152992607652, -0.339582486031203]   # UEC row 62
+
+[[telecommute_freq.scenarios]]
+share = 0.15   # base run — no additional constants
+ft_constants = [0.0, 0.0, 0.0, 0.0]
+pt_constants = [0.0, 0.0, 0.0, 0.0]
+
+[[telecommute_freq.scenarios]]
+share = 0.20
+ft_constants = [-0.338007846202561, -1.76652677964468, 0.145776304755827, -0.362791830001095]   # UEC row 63
+pt_constants = [-1.3696726375837, -0.644925265193737, 0.116564115316837, 0.619024453978211]   # UEC row 64
+
+[[telecommute_freq.scenarios]]
+share = 0.25
+ft_constants = [-0.339681380050881, -1.77707967037334, 0.463089090480204, -0.0356649942779014]   # UEC row 65
+pt_constants = [-1.3919246593613, -0.276168371740315, 0.510435520407895, 1.01935636008432]   # UEC row 66

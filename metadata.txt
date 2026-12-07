@@ -1,12 +1,12 @@
 [general]
 name=TSM Model Plugin
-version=3.02
-date=2026-12-04
+version=3.03
+date=2026-12-07
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
 # the one-line commit that stamps it here necessarily comes after.
 commit=6dc69c0
-commit_date=2026-12-04
+commit_date=2026-12-07
 # Standard QGIS plugin metadata keys; the About dialog links the
 # source revision straight at the commit on GitHub.
 repository=https://github.com/TSMv6/tsm_panel
@@ -37,7 +37,7 @@ about=TSMv6 is Florida's Turnpike Enterprise State Model (TSM): a
 # disk is only when the plugin was copied/installed, not when the binary
 # was built -- About TSM Plugin reads these instead.
 engine_popsim=PopSyn 69c6117 2026-10-20
-engine_sdt=SDTModel 28096fe 2026-11-04
+engine_sdt=SDTModel 5cbf663 2026-12-07
 engine_ldt=LDTModel da5e3b6 2026-10-28
 engine_agentplans=agentPlans bd0ed99 2026-10-28
 engine_afdta=agentflow-dta 0eee50d 2026-12-04
@@ -61,6 +61,17 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.03 (2026-12-07): SDT resident work from home / telecommute ported in
+    full from the TSMv5 UEC (SDTModel 5cbf663): industry sector terms now
+    apply (NAICSP1D), AllEmp_ALL accessibility and the noWorkFromHome /
+    noTelecommute zone flags added, telecommute industry/occupation terms and
+    Telework Policy scenario constants added. Base run (15%): WFH 8.8%, WFH +
+    heavy telecommute 15.7% (was 33.4%). sdt-run writes accessibilities.csv
+    and a reported daily pattern (M/N/H per person + summary). SDT Resident
+    dialog: "Generate shadow prices" (default on); unchecked uses a fixed
+    shadow price file (default Inputs/shadowPrices/shadowPrices.csv), no
+    calibration, nothing written - reproduces a calibrated run exactly in
+    about half the time.
     3.02 (2026-12-04): HyDRA Counts / ODME split into Estimate / Apply
     sub-tabs (scrollable page). Estimate: ODME settings, plus the ODME
     corrections file (odme_corrections.csv: original vs adjusted trip list

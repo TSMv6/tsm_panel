@@ -1,0 +1,23 @@
+# SDT Model — zone accessibilities (writes accessibilities.csv)
+# Source: Accessibilities.xls (TSMv5), Java CreateAccessibilities.
+#
+#   A[p](o) = ln( SUM_d exp( SOV(o,d) + ln S_p(d) ) ),  d with S_p(d) > 1
+#   SOV(o,d) = ivt_coeff * (TIME[o,d] + TIME[d,o])
+#            + ivt_coeff * cost_coeff_ratio * cost_per_mile * (DIST[o,d] + DIST[d,o])
+#   SOV unavailable when DIST[o,d] > max_dist_mi.
+#
+# Purposes (size terms): Escort, Maintenance, Discretionary, AtWork (resident
+# size_terms.toml), AllEmp (total employment), AllHH (total households).
+#
+# Measures written per purpose: SOV, HOV, WALKTRAN, WALK, AUSUF0, AUSUF1, AUSUF2, ALL.
+# In the UEC, HOV, walk-transit and walk are unavailable (-999) and SOV is
+# unavailable to zero-auto households (od_accessibility sheet), so
+# SOV = AUSUF1 = AUSUF2 = ALL and HOV/WALKTRAN/WALK/AUSUF0 are 0.
+#
+# cost_per_mile comes from model.toml [costs] (fuel + maintenance).
+
+[accessibilities]
+ivt_coeff        = -0.025   # sov sheet row 7: c_ivt
+cost_coeff_ratio = 0.05     # sov sheet row 10: c_cost = c_ivt * 0.05
+max_dist_mi      = 60.0     # sov sheet row 19: if(AUTO_DIST[op] > 60, -999, 0)
+skim_period      = "MD"     # op = ip = 3 (midday) on both legs

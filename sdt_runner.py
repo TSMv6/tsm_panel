@@ -20,6 +20,13 @@ def _fwd(path):
     return str(path).replace("\\", "/")
 
 
+def default_shadow_price_file(settings=None):
+    """Default fixed shadow price file used when shadow prices are not generated:
+    {tsm_location}/Inputs/shadowPrices/shadowPrices.csv."""
+    settings = settings or Config()
+    return _fwd(os.path.join(settings.tsm_root() or "", "Inputs", "shadowPrices", "shadowPrices.csv"))
+
+
 @closes_run_console
 def run_sdt_models(flags):
     """Run the SDT model(s). `flags` is a dict of the [models] toggles:
@@ -85,11 +92,25 @@ def run_sdt_models(flags):
     # scenarios never inherit each other's prices via the plugin config.
     # The engine writes and reads the same CSV layout
     # (TAZ,WORK_0..WORK_4,UNIV_SP,SCHOOL_SP), so the file round-trips.
-    sp_scenario = os.path.join(scenario_dir, "shadowPrices")
-    sp_seed = os.path.join(plugin_dir, "config", "sdt_parameters",
-                           "shadowPrices_TSMv4_3.csv")
-    shadow_input = sp_scenario if os.path.exists(sp_scenario) else sp_seed
-    print("SDT shadow price seed: %s" % shadow_input)
+    #
+    # Generation is optional (SDT Resident dialog "Generate shadow prices"):
+    #   on  -> calibrate in this run; read/write the scenario's shadowPrices (above)
+    #   off -> no calibration; read the user's fixed file (default
+    #          {tsm_location}/Inputs/shadowPrices/shadowPrices.csv); nothing is written.
+    sp_generate = settings.get("sdt_shadow_pricing")
+    sp_generate = True if sp_generate is None else bool(sp_generate)
+    if sp_generate:
+        sp_scenario = os.path.join(scenario_dir, "shadowPrices")
+        sp_seed = os.path.join(plugin_dir, "config", "sdt_parameters",
+                               "shadowPrices_TSMv4_3.csv")
+        shadow_input = sp_scenario if os.path.exists(sp_scenario) else sp_seed
+        print("SDT shadow prices: generated (start from %s)" % shadow_input)
+    else:
+        shadow_input = settings.get("sdt_shadow_price_file") or default_shadow_price_file(settings)
+        if run_resident and not os.path.isfile(shadow_input):
+            return False, ("Shadow prices are not being generated, so a shadow price file is "
+                           f"required.\nFile not found: {shadow_input}")
+        print("SDT shadow prices: fixed file %s (no calibration)" % shadow_input)
 
     repl = {
         # SDT coefficient/parameter dirs (config/...) are shipped IN the plugin and
@@ -102,6 +123,7 @@ def run_sdt_models(flags):
         "{tsm_landuse}": _fwd(tsm_landuse),
         "{output_dir}": _fwd(scenario_dir).rstrip("/"),
         "{shadow_input}": _fwd(shadow_input),
+        "{sp_enabled}": "true" if sp_generate else "false",
         "{skim}": _fwd(skim_file),
         "{wfh_share}": str(wfh_share),
         "{year}": str(year),
