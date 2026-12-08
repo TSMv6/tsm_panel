@@ -1,7 +1,7 @@
 [general]
 name=TSM Model Plugin
-version=3.06
-date=2026-12-07
+version=3.07
+date=2026-12-08
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
 # the one-line commit that stamps it here necessarily comes after.
@@ -37,7 +37,7 @@ about=TSMv6 is Florida's Turnpike Enterprise State Model (TSM): a
 # disk is only when the plugin was copied/installed, not when the binary
 # was built -- About TSM Plugin reads these instead.
 engine_popsim=PopSyn 69c6117 2026-10-20
-engine_sdt=SDTModel fd497f5 2026-12-07
+engine_sdt=SDTModel a723493 2026-12-08
 engine_ldt=LDTModel da5e3b6 2026-10-28
 engine_agentplans=agentPlans bd0ed99 2026-10-28
 engine_afdta=agentflow-dta 0eee50d 2026-12-04
@@ -61,6 +61,18 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.07 (2026-12-08): SDT resident vehicle type, stop purpose, stop timing,
+    stop location and trip mode now reproduce the TSMv5 Java model (SDTModel
+    47a0360, a723493). Coefficients come from TOML generated from the Java UEC
+    workbooks (veh_type, stop_location, trip_mode); stop_freq.toml removed
+    (unused placeholder). Fixes: inbound stops start at the tour destination
+    and head home; stop size terms by stop purpose; every trip gets a trip
+    mode (both main legs were copying the tour mode); dropped Maint/Disc
+    calibration rows restored; school bus trip mode; vehicle type uses the
+    current UEC constants, a fixed 2022 base year and the land-use zone fields
+    (ln chargers per capita converted to the UEC form). Base/review:
+    out-of-direction distance 8-13 -> 2.6-4.7 mi (survey ~4.3), vehicle trips
+    +6%, VMT -10%, battery-electric share 84% -> 0.6%.
     3.06 (2026-12-07): the generated SDT run config is scenario-specific, so it
     is now written to <scenario>/SDT_resident_model.toml instead of the
     plugin's config/sdt/model.toml; the config/sdt folder is removed.
