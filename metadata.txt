@@ -1,7 +1,7 @@
 [general]
 name=TSM Model Plugin
-version=3.07
-date=2026-12-08
+version=3.08
+date=2026-12-10
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
 # the one-line commit that stamps it here necessarily comes after.
@@ -37,7 +37,7 @@ about=TSMv6 is Florida's Turnpike Enterprise State Model (TSM): a
 # disk is only when the plugin was copied/installed, not when the binary
 # was built -- About TSM Plugin reads these instead.
 engine_popsim=PopSyn 69c6117 2026-10-20
-engine_sdt=SDTModel a723493 2026-12-08
+engine_sdt=SDTModel 307a421 2026-12-10
 engine_ldt=LDTModel da5e3b6 2026-10-28
 engine_agentplans=agentPlans bd0ed99 2026-10-28
 engine_afdta=agentflow-dta 0eee50d 2026-12-04
@@ -61,6 +61,14 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.08 (2026-12-10): SDT resident tour destination choice now reproduces the
+    TSMv5 Java model (SDTModel 307a421): 30 zones sampled, then the full UEC
+    (distance, time, cost, person terms, shadow price and the FL_TSM
+    distance-band constants), which the C++ port had dropped; coefficients in
+    tour_dest_full.toml generated from the UEC (original constants). Intrazonal
+    skim values are now used (they were read as 0). Resident VMT -13% on the
+    review base; tours shorter than the surveys until the destination constants
+    are recalibrated.
     3.07 (2026-12-08): SDT resident vehicle type, stop purpose, stop timing,
     stop location and trip mode now reproduce the TSMv5 Java model (SDTModel
     47a0360, a723493). Coefficients come from TOML generated from the Java UEC
