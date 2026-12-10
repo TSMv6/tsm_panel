@@ -5,8 +5,8 @@ date=2026-12-10
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
 # the one-line commit that stamps it here necessarily comes after.
-commit=f969c63
-commit_date=2026-12-08
+commit=91b0b05
+commit_date=2026-12-10
 # Standard QGIS plugin metadata keys; the About dialog links the
 # source revision straight at the commit on GitHub.
 repository=https://github.com/TSMv6/tsm_panel
