@@ -97,6 +97,25 @@ two-person shared ride is 0.5 + 0.5 = 1 vehicle), scaled under sampling and ODME
 - **LTM max spillback** and **Jam density** — the spatial-queue (LTM) settings.
 - **Signals (macro and meso)** — see *Advanced tab: signals* below.
 
+### STA route mix in agentPaths.duckdb
+
+A flow-space STA run (Static BPR) writes each route key's **equilibrium route mix**
+to agentPaths.duckdb, not just the last all-or-nothing path, so select-link,
+turns, linkvol and subarea results add up to the STA link volumes.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `STA_PATH_MAX` | 5 | most routes written per route key, highest share first (0 = one path) |
+| `STA_PATH_MIN_SHARE` | 0.05 | routes below this share are dropped (the largest is always kept); shares renormalised |
+
+- `agents` has one row per agent × route. `weight` = vehTrips × `path_share`, so
+  sums of `weight` are vehicles as before. New columns: `route_key` (the O-D key),
+  `path_idx`, `path_share`; `key_id` is the route's path in `key_paths`.
+  The meta row `routes` is `sta_mix` (or `single` with `STA_PATH_MAX 0`).
+- agentAnalysis counts each row as its share, so its `agents` columns stay trip
+  counts (fractional). `info` reports agents, agent_route_rows, route_keys and routes.
+- DTA always writes one path per agent.
+
 ### Meso / Micro tab
 
 Four sub-tabs: **Meso**, **Micro**, **GMNS**, **Tiers & probes**.
@@ -431,6 +450,65 @@ Every agent keeps a stable **4-part identity — `hh_id` · `person_id` · `tour
 **preserved through routing and all outputs**. That means a loaded trip on any link,
 a select-link result, or a DuckDB agent record traces back to the exact household /
 person / tour / trip that made it.
+
+### Trip list sorting (automatic)
+
+HyDRA's results depend on the **row order** of the trip list, not only on its
+trips. Route keys are numbered in the order they first appear. Each iteration
+chooses which keys may switch paths by hashing that number, and the routing chunks
+are built in the same order. So the same trips in a different order assign
+differently. agentPlans writes in blocks, and the subarea extraction, ODME and
+ODME-apply lists keep whatever order their input had.
+
+So the first step of every run puts the trip list (and a supplement file) in one
+**canonical order: `hh_id`, person number, `tour_id`, `trip_id`**, then the row text
+as a tie-break.
+
+- **Already in that order:** used as-is. A one-pass check costs about 1 s per 2M rows.
+- **Not in order:** sorted once into `<name>_sorted.csv.gz` in the output folder, and
+  that file is what the run loads. Later runs reuse it while the input is unchanged
+  (the `.source` stamp beside it). The sort uses bounded memory: 1 GB chunks, merged
+  through temporary files in the output folder.
+- Any re-ordering of the same rows gives the identical sorted file, and so the same
+  assignment.
+
+ODME apply, the ODME trip writer and select link all read the sorted file.
+
+**Turning it off:** set `SORT_TRIP_FILE NO` (CLI `--no-sort-trips`) to load a list
+in its own order. **Standalone:** `afdta --sort-trips TRIPS DIR`.
+
+**Checkpoints:** a checkpoint now records the route-key order. A checkpoint written
+before sorting existed (version 1 or 2) cannot be resumed on a list this run had to
+re-sort. Run from iteration 0, or set `SORT_TRIP_FILE NO`.
+
+### agent_id
+
+`agent_id = hh_id·10^9 + person·10^7 + tour·10^5 + trip·10^3 + repeat`.
+For example, `1438251 03 02 01 000` is household 1438251, person 3, tour 2, trip 1.
+
+- **person:** `person_id`, or `person_id mod 100` for an SDT resident
+  (`hh_id·100 + n`).
+- **tour and trip:** used as written when 0–99. Otherwise (visitor tour ids are
+  global) they are the rank within the person or tour.
+- **repeat (0–999):** numbers rows that share all four parts. LDT, visitor and truck
+  rows are all person 1 / tour 1 / trip 1, and LDT residents share `hh_id` with SDT
+  residents.
+- **Households that don't fit:** numbered sequentially inside their own
+  `hh_id·10^9` block, so they are still unique.
+- **Supplement trips:** `9·10^18 + row`.
+- **Unsorted list:** a list loaded unsorted (`SORT_TRIP_FILE NO`) keeps
+  `agent_id = row number`.
+
+`TRACE_AGENTS` takes these ids.
+
+`agentPaths.duckdb` also records:
+- `agents.trip_row`: each agent's row in the trip file the run actually loaded.
+- `meta.trip_file`: that file, which is the `_sorted` copy when sorting was needed.
+
+agentAnalysis joins a trip list on `trip_row` and switches `--trips` to that file
+automatically. The trip-list extras (market, departure time, hhIncome) therefore
+line up even when you pass the original unsorted list. In its outputs, `agent_id`
+is the trip row and `agent_uid` is the combined id.
 
 ---
 

@@ -1,7 +1,7 @@
 [general]
 name=TSM Model Plugin
-version=3.08
-date=2026-12-10
+version=3.09
+date=2026-12-14
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
 # the one-line commit that stamps it here necessarily comes after.
@@ -40,10 +40,10 @@ engine_popsim=PopSyn 69c6117 2026-10-20
 engine_sdt=SDTModel 307a421 2026-12-10
 engine_ldt=LDTModel da5e3b6 2026-10-28
 engine_agentplans=agentPlans bd0ed99 2026-10-28
-engine_afdta=agentflow-dta 0eee50d 2026-12-04
+engine_afdta=agentflow-dta e566fdf 2026-12-09
 engine_eltod=(separate repo, not in TSMv6_Codebase)
 engine_netprep=netprep 28e1b0d 2026-11-19
-engine_agentanalysis=agentAnalysis ef4ceb2 2026-10-14
+engine_agentanalysis=agentAnalysis 13ff609 2026-12-14
 engine_pathskim=PathSkim eb7c271 2026-10-09
 engine_utilities=utilities 3ac4be1 2026-12-03
 engine_skimconverter=SkimConverter 57c5f64 2026-05-25
@@ -61,6 +61,14 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.09 (2026-12-14): HyDRA STA writes each trip's equilibrium route mix to
+    agentPaths.duckdb (STA_PATH_MAX 5 routes, STA_PATH_MIN_SHARE 0.05; one
+    agents row per trip x route, weight = vehTrips x path_share) and the run log
+    gains a [demand] line and an end-of-run convergence table
+    (convergence_summary.csv) (agentflow-dta e566fdf). agentAnalysis counts
+    route-mix rows by their share, so "agents" stay trip counts; volumes are
+    unchanged (agentAnalysis 13ff609). Multi-path DTA is withdrawn: DTA
+    writes one path per agent, and the experimental Multi-path panel box is gone.
     3.08 (2026-12-10): SDT resident tour destination choice now reproduces the
     TSMv5 Java model (SDTModel 307a421): 30 zones sampled, then the full UEC
     (distance, time, cost, person terms, shadow price and the FL_TSM

@@ -182,7 +182,9 @@ def read_checkpoint_header(path):
 
     Layout (io/checkpoint.cpp): magic "AFDTACK1", int32 version, n_nodes,
     n_links, n_keys, iter, int64 path-link count; version 2 adds float slot
-    width [min] and int32 flags (bit 0 = carries the STA averaged link flow).
+    width [min] and int32 flags (bit 0 = carries the STA averaged link flow);
+    version 3 adds a uint64 route-key order fingerprint after the flags (checked
+    by afdta on resume, not needed here).
     """
     try:
         with open(path, "rb") as f:

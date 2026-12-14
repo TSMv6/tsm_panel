@@ -1439,6 +1439,14 @@ by querying two things the assignment leaves behind.</p>
 <code>key_id, seq, a_node, b_node</code>. Trips taking the identical route share
 one key, which is why 77M agents compress into ~35M keys.</li>
 </ul>
+<p><b>STA runs</b> write each trip's equilibrium <b>route mix</b> (up to
+<code>STA_PATH_MAX</code> routes, default 5): <code>agents</code> then has one row
+per trip &#215; route, with <code>weight</code> = vehTrips &#215; <code>path_share</code>
+and extra columns <code>route_key</code> (the O-D key), <code>path_idx</code> and
+<code>path_share</code>; <code>key_id</code> points at that route in
+<code>key_paths</code>. Volumes are unchanged (sum of weight), and every
+<i>agents</i> count here counts each row as its share, so counts stay trip counts
+(they can be fractional). DTA runs always have one row per trip.</p>
 <p><b>No travel times are stored</b> &#8211; only <code>cost_min</code> for the
 whole path. Anything time-dependent is therefore recomputed from:</p>
 <p><b><code>link_performance_&lt;macro|meso|micro&gt;DTA.csv</code></b> &#8211;
