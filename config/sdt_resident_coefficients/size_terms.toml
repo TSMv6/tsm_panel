@@ -234,11 +234,11 @@ coefficients = [
   { id=23, label="Beaches",    value= 8.9155 },
   { id=24, label="StateParks", value= 8.9155 },
   # Special generators: UEC row 43 coeff=1000 for specialGen (=magic_kingdom+epcot+animal)
-  # C++ loads getV("specialGen") × 1000; so TOML value must be 1.0 (not 1000) to avoid double-multiply
+  # C++ multiplies specialGen, universal, seaworld and busch_garden by 1000; TOML values must be 1.0 (not 1000)
   { id=31, label="specialGen",        value= 1.0 },
-  { id=26, label="universal",         value= 1000.0 },
-  { id=27, label="seaworld",          value= 1000.0 },
-  { id=28, label="busch_garden",      value= 1000.0 },
+  { id=26, label="universal",         value= 1.0 },
+  { id=27, label="seaworld",          value= 1.0 },
+  { id=28, label="busch_garden",      value= 1.0 },
   { id=22, label="TotHH",     value= 7.0723 },
 ]
 
