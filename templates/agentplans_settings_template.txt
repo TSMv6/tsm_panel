@@ -41,7 +41,7 @@ sdt_syn_hh           = {sdt_syn_hh}
 #  hourly_table_out = the hourly OD trip table CSV (wide by market, STARTTIME
 #                     HH:00) -- same as the original R 3_get_ELTOD output.
 trip_table_out   = {trip_table_out}
-hourly_table_out = {scenario_dir}/ELTOD_tt_HourClock.csv
+hourly_table_out = {hourly_table_out}
 write_hourly_table = {write_hourly_table}
 # ELTOD_SDT_Res_hourly.csv (resident purpose*VOT OD) was a calibration
 # artifact; it is derivable from the trip list, so it is off unless asked for.
@@ -52,6 +52,8 @@ write_sdt_res_hourly = {write_sdt_res_hourly}
 # is written by the GUI; ext_station_* MUST match its ext_zone_id values.
 apply_external_targets = {apply_external_targets}
 ldt_external_targets   = {ldt_external_targets}
+# FL TAZs within 50 mi of the GA/AL border (CrossBorderCommute tagging).
+ldt_border_zones       = {ldt_border_zones}
 external_base_year     = {external_base_year}
 ext_station_i10 = {ext_station_i10}
 ext_station_i75 = {ext_station_i75}

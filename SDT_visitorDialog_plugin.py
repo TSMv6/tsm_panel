@@ -3,6 +3,7 @@ from qgis.PyQt.QtWidgets import QDialog, QFileDialog, QMessageBox
 from qgis.core import QgsProject
 from qgis.PyQt import uic  # For loading .ui dynamically
 from .tsm_settings import Config
+from .step_output import StepOutput
 from .sdt_runner import run_sdt_models
 
 from .SDT_visitor_ui import Ui_Dialog_SDTVis
@@ -25,7 +26,6 @@ class SDTVisitorModel(QDialog, Ui_Dialog_SDTVis):
 
         self.populate_layer_combobox(self.comboBox_Landuse, "Polygon")
         self.browse_Skim.clicked.connect(lambda: self.select_file(self.lineEdit_Skim, "open"))
-        self.browse_SDTVisOut.clicked.connect(lambda: self.select_directory(self.lineEdit_OutDir))
         self.button_OkCancel.accepted.connect(self.update_settings)
         self.button_OkCancel.rejected.connect(self.cancel_action)
         self.Run_SDTVis.clicked.connect(lambda: self.run_SDT_visitor(show_message=True))
@@ -36,8 +36,11 @@ class SDTVisitorModel(QDialog, Ui_Dialog_SDTVis):
                 self.comboBox_Landuse.setCurrentText(name)
         if settings.get("skim_file"):
             self.lineEdit_Skim.setText(settings.get("skim_file"))
-        if settings.get("scenarioDir"):
-            self.lineEdit_OutDir.setText(settings.get("scenarioDir"))
+        # Outputs go to <Scenario Directory>/<Output subfolder> (default SDT_Vis);
+        # the SDT Resident dialog's "also run Visitor" writes here too. The
+        # scenario directory itself is set only in Project Settings.
+        self.out = StepOutput(self, "sdt_vis", self.lineEdit_OutputSubdir, self.label_OutputPath,
+                              self.browse_Outdir)
 
         # This dialog runs the VISITOR model ONLY. Hide the resident/visitor
         # selection — choosing to also run visitor belongs in the SDT Resident dialog.
@@ -57,18 +60,22 @@ class SDTVisitorModel(QDialog, Ui_Dialog_SDTVis):
             self.textBrowser.setPlainText(md)
 
     def _sync_config(self):
+        """Push the dialog fields into Config. False (after a warning) when the
+        output subfolder is not valid; scenarioDir is never written here."""
         settings = Config()
+        if not self.out.commit():
+            return False
         layer = self.comboBox_Landuse.currentData()
         if layer:
             settings.set("landuse_layer", layer.name())
             settings.set("landuse_layer_path", self.get_layer_path(layer))
         if self.lineEdit_Skim.text():
             settings.set("skim_file", self.lineEdit_Skim.text())
-        if self.lineEdit_OutDir.text():
-            settings.set("scenarioDir", self.lineEdit_OutDir.text())
+        return True
 
     def update_settings(self):
-        self._sync_config()
+        if not self._sync_config():
+            return
         Config().check_and_save_to_file("scenario_settings_file")
         QMessageBox.information(self, "Settings Updated", "Project Specific settings have been updated.")
 
@@ -79,11 +86,8 @@ class SDTVisitorModel(QDialog, Ui_Dialog_SDTVis):
         if not self.lineEdit_Skim.text():
             QMessageBox.critical(self, "Error", "Please select a skim file.")
             return False
-        if not self.lineEdit_OutDir.text():
-            QMessageBox.critical(self, "Error", "Please select an output directory.")
+        if not self._sync_config():
             return False
-
-        self._sync_config()
         # This dialog runs the VISITOR model only (resident + its phases stay off).
         flags = {"resident": False, "wfh": False, "mandatory": False,
                  "auto_own": False, "veh_type": False, "tour": False,

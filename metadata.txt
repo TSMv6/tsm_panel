@@ -1,7 +1,7 @@
 [general]
 name=TSM Model Plugin
-version=3.09
-date=2026-12-14
+version=3.10
+date=2026-12-18
 # This plugin's own source revision, shown in Help > About TSM Plugin
 # alongside the engine revisions below. It names the commit carrying the code;
 # the one-line commit that stamps it here necessarily comes after.
@@ -37,7 +37,7 @@ about=TSMv6 is Florida's Turnpike Enterprise State Model (TSM): a
 # disk is only when the plugin was copied/installed, not when the binary
 # was built -- About TSM Plugin reads these instead.
 engine_popsim=PopSyn 69c6117 2026-10-20
-engine_sdt=SDTModel 307a421 2026-12-10
+engine_sdt=SDTModel 39bfb5a 2026-12-18
 engine_ldt=LDTModel da5e3b6 2026-10-28
 engine_agentplans=agentPlans bd0ed99 2026-10-28
 engine_afdta=agentflow-dta e566fdf 2026-12-09
@@ -61,6 +61,19 @@ changelog=
     .
     One version per commit, newest first (136 commits, 2026-06-19 to 2026-10-28):
     .
+    3.10 (2026-12-18): Every step writes to its own output subfolder inside the
+    Scenario Directory (Network, Skims, PopSyn, SDT_Res, SDT_Vis, LDT_Res,
+    LDT_Vis, agentPlans, HyDRA by default; any name may be typed, and a blank
+    field writes to the Scenario Directory itself). Each dialog shows the
+    resolved "Writes to:" folder and creates it when needed; only Project
+    Settings changes the Scenario Directory, whose row now sits above the
+    model resolution rows. PopSyn writes Syn_households.csv / Syn_Persons.csv.
+    SDT visitor results go to their own folder in the same run
+    ([paths] visitor_output_dir, SDTModel 39bfb5a). agentPlans names its
+    hourly trip table (ELTOD_tt_HourClock.csv) and reads LDT border zones from
+    the scenario root. Downstream steps and the scenario report find inputs
+    in the step subfolders, falling back to the Scenario Directory for older
+    scenarios.
     3.09 (2026-12-14): HyDRA STA writes each trip's equilibrium route mix to
     agentPaths.duckdb (STA_PATH_MAX 5 routes, STA_PATH_MIN_SHARE 0.05; one
     agents row per trip x route, weight = vehTrips x path_share) and the run log

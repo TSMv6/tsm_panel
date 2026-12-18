@@ -3,6 +3,7 @@ from qgis.PyQt.QtWidgets import QDialog, QFileDialog, QDockWidget, QMessageBox, 
 from qgis.core import QgsProject, QgsVectorLayer
 from qgis.PyQt import uic  # For loading .ui dynamically
 from .tsm_settings import Config
+from .step_output import StepOutput
 from .model_run import run_gated_model, begin_run_console, closes_run_console
 # from .helper_functions import HelperFun 
 
@@ -40,7 +41,6 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
         # self.browse_LDTLanduse.clicked.connect(lambda: self.select_file(self.lineEdit_LanduseDAT, "open"))
         self.populate_layer_combobox(self.comboBox_LU,"Polygon")
         self.browse_LDT_SynHH.clicked.connect(lambda: self.select_file(self.lineEdit_LDTSynHH, "open"))
-        self.browse_LDTOutputDir.clicked.connect(lambda: self.select_directory(self.lineEdit_OutDir))
         # self.checkBox_nHH.stateChanged.connect(self.check_nHH)
 
         # Connect the "save" button to the corresponding function
@@ -66,8 +66,11 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
             self.lineEdit_LDTSynHH.setText(settings.get("synHH_file"))
         # if settings.get("LDT_resident_SynHH"):
         #     self.lineEdit_LDTSynHH.setText(settings.get("LDT_resident_SynHH"))
-        if settings.get("scenarioDir"):
-            self.lineEdit_OutDir.setText(settings.get("scenarioDir"))
+        # Outputs go to <Scenario Directory>/<Output subfolder> (default LDT_Res).
+        # The scenario directory itself is set only in Project Settings (never
+        # written here).
+        self.out = StepOutput(self, "ldt_res", self.lineEdit_OutputSubdir, self.label_OutputPath,
+                              self.browse_Outdir)
         if settings.get("LDT_resident_nHH"):
             self.checkBox_nHH.setChecked(True)
             self.lineEdit_NumHH.setText(str(settings.get("LDT_resident_nHH")))
@@ -79,26 +82,33 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
         grid = self.findChild(QGridLayout, "gridLayout")
         self.lineEdit_SDTAutoHH = QLineEdit()
         self.lineEdit_SDTAutoHH.setToolTip(
-            "Auto-Ownership output of the SDT Resident model (households_1.csv). Defaults to the "
-            "Output Dir; browse to point at it if it lives elsewhere. LDT reads it to build "
-            "LDT_FL_Syn_hh.dat.")
+            "Auto-Ownership output of the SDT Resident model (sdt_resident_households_1.csv). "
+            "Defaults to the SDT Resident output subfolder; browse to point at it if it lives "
+            "elsewhere. LDT reads it to build LDT_FL_Syn_hh.dat.")
         self.browse_SDTAutoHH = QPushButton("...")
         self.browse_SDTAutoHH.setFixedWidth(28)
-        self.browse_SDTAutoHH.setToolTip("Browse to the SDT Auto-Ownership households file (households_1.csv).")
+        self.browse_SDTAutoHH.setToolTip("Browse to the SDT Auto-Ownership households file.")
         if grid is not None:
-            grid.addWidget(QLabel("SDT Auto-Own HH"), 8, 0, 1, 2)
-            grid.addWidget(self.lineEdit_SDTAutoHH, 8, 2, 1, 3)
-            grid.addWidget(self.browse_SDTAutoHH, 8, 5)
+            grid.addWidget(QLabel("SDT Auto-Own HH"), 9, 0, 1, 2)
+            grid.addWidget(self.lineEdit_SDTAutoHH, 9, 2, 1, 3)
+            grid.addWidget(self.browse_SDTAutoHH, 9, 5)
 
-        # The path auto-tracks the Output Dir, but the user can browse to override it
-        # (e.g. households_1.csv kept elsewhere). Once overridden, changing Output Dir
-        # no longer clobbers the explicit pick.
+        # The path defaults to the SDT Resident output (SDT_Res subfolder), but
+        # the user can browse to override it. A saved path that is just an old
+        # default (the scenario folder itself) is not treated as an override.
         self._sdt_auto_user_set = False
         self.browse_SDTAutoHH.clicked.connect(self._browse_sdt_auto)
         self.lineEdit_SDTAutoHH.textChanged.connect(self._update_sdt_status)
-        self.lineEdit_OutDir.textChanged.connect(self._refresh_sdt_dependency)
 
         saved_auto = settings.get("LDT_resident_sdt_auto_hh")
+        scen = (settings.get("scenarioDir") or "").strip()
+        if saved_auto and scen and \
+                os.path.normcase(os.path.dirname(os.path.abspath(saved_auto))) == \
+                os.path.normcase(os.path.abspath(scen)) and \
+                os.path.basename(saved_auto).lower() in ("households_1.csv",
+                                                         "sdt_resident_households_1.csv") and \
+                not os.path.exists(saved_auto):
+            saved_auto = ""
         if saved_auto:
             self._sdt_auto_user_set = True
             self.lineEdit_SDTAutoHH.setText(saved_auto)
@@ -108,7 +118,7 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
     def _browse_sdt_auto(self):
         """Let the user point at the SDT Auto-Ownership households file directly."""
         start = self.lineEdit_SDTAutoHH.text().strip()
-        start_dir = os.path.dirname(start) if start else (self.lineEdit_OutDir.text().strip() or "")
+        start_dir = os.path.dirname(start) if start else os.path.dirname(self._sdt_households_default())
         file_path, _ = QFileDialog.getOpenFileName(
             self, "Select SDT Auto-Ownership households file", start_dir,
             "households (*.csv) ;; All Files (*)")
@@ -117,21 +127,34 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
             self.lineEdit_SDTAutoHH.setText(file_path.replace("\\", "/"))
 
     def _refresh_sdt_dependency(self):
-        """Default the SDT households_1.csv path from the Output Dir (unless the user
+        """Default the SDT households path from the SDT_Res subfolder (unless the user
         browsed to an explicit override), then refresh the found/missing status."""
         if not self._sdt_auto_user_set:
-            out = self.lineEdit_OutDir.text().strip()
-            path = os.path.join(out, "households_1.csv").replace("\\", "/") if out else ""
+            path = self._sdt_households_default()
             self.lineEdit_SDTAutoHH.setText(path)  # triggers _update_sdt_status
         else:
             self._update_sdt_status()
+
+    @staticmethod
+    def _sdt_households_default():
+        """SDT Resident Auto-Ownership output in the SDT_Res output subfolder
+        (sdt_resident_households_1.csv); older runs: households_1.csv or the
+        scenario folder itself, whichever exists."""
+        settings = Config()
+        scen = (settings.get("scenarioDir") or "").strip()
+        if not scen:
+            return ""
+        res = settings.step_dir("sdt_res")
+        cands = [os.path.join(d, n) for d in (res, scen)
+                 for n in ("sdt_resident_households_1.csv", "households_1.csv")]
+        return next((c for c in cands if os.path.exists(c)), cands[0]).replace("\\", "/")
 
     def _update_sdt_status(self):
         """Colour the field green/red by whether the SDT households file exists yet."""
         path = self.lineEdit_SDTAutoHH.text().strip()
         if not path:
             self.lineEdit_SDTAutoHH.setStyleSheet("")
-            self.lineEdit_SDTAutoHH.setPlaceholderText("set Output Dir or browse to households_1.csv")
+            self.lineEdit_SDTAutoHH.setPlaceholderText("set the Scenario Directory or browse to the SDT households file")
             return
         if os.path.exists(path):
             self.lineEdit_SDTAutoHH.setStyleSheet("color:#137333;")  # green = found
@@ -140,6 +163,10 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
 
     def update_settings(self):
         settings = Config()
+        # Validates + creates the output subfolder and records it; scenarioDir
+        # is never changed here.
+        if not self.out.commit():
+            return
         settings.set("LDT_resident_InputDir", self.lineEdit_InputDir.text())
         settings.set("LDT_resident_RoadSkim", self.lineEdit_RoadSkim.text())
         settings.set("LDT_resident_RailSkim", self.lineEdit_RailSkim.text())
@@ -147,9 +174,9 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
         # if self.lineEdit_LanduseDAT.text():
         #     settings.set("LDT_resident_Landuse", self.lineEdit_LanduseDAT.text())
         landuse_layer = self.comboBox_LU.currentData()
-        settings.set("landuse_layer", landuse_layer.name())  
+        if landuse_layer:
+            settings.set("landuse_layer", landuse_layer.name())
         settings.set("synHH_file", self.lineEdit_LDTSynHH.text())
-        settings.set("scenarioDir", self.lineEdit_OutDir.text())
         settings.set("LDT_resident_sdt_auto_hh", self.lineEdit_SDTAutoHH.text())
         # if self.checkBox_nHH.isChecked() and 
         self.lineEdit_NumHH.setText(str(settings.get("LDT_resident_nHH")))
@@ -262,11 +289,14 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
         if not self.lineEdit_LDTSynHH.text():
             QMessageBox.critical(self, "Error", "Please select a synthetic household file.")
             return False
-        if not self.lineEdit_OutDir.text():
-            QMessageBox.critical(self, "Error", "Please select an output directory.")
-            return False
-
         settings = Config()
+        # Every LDT resident file (LDT_Landuse.dat, LDT_FL_Syn_hh.dat, the
+        # control file, the log and the model outputs) goes to
+        # <Scenario Directory>/<Output subfolder>, created if missing.
+        ldt_dir = self.out.commit()
+        if not ldt_dir:
+            return False
+        print(f"LDT resident outputs: {ldt_dir}")
         # Skims and vehicle_type_alts are read in place from where the dialog
         # points (ldt-run.exe takes absolute file names as-is). They used to be
         # copied into the scenario dir, a leftover of the TSMv5 Pascal model's
@@ -312,7 +342,7 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
             if not os.path.exists(_path):
                 QMessageBox.critical(self, "Error", f"{_label} not found in the LDT Input Directory:\n{_path}")
                 return False
-        ldt_resident_updated = os.path.join(settings.get("scenarioDir"), "LDT_Landuse.dat").replace("\\","/")
+        ldt_resident_updated = os.path.join(ldt_dir, "LDT_Landuse.dat").replace("\\","/")
         settings.set("LDT_resident_Landuse_updated", ldt_resident_updated)
         print(f"Updated Landuse file: {ldt_resident_updated}")
         print(f"OS landuse gpkg: {os_landuse_gpkg}")
@@ -322,7 +352,7 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
         # ONE live window for the whole LDT-resident run: open a console that tails
         # this log; every step streams (appends) to it, windowless. (Pilot of the
         # one-window-per-run model -- replaces a flashing console per step.)
-        ldt_log = os.path.join(settings.get("scenarioDir"), "LDT_resident.log")
+        ldt_log = os.path.join(ldt_dir, "LDT_resident.log")
         begin_run_console(ldt_log, "LDT Resident - run log")
         try:
             result1 = Config().run_app([ldtprep_exe, "landuse", landuse_layer_path, os_landuse_gpkg, fl_zone_attr, ldt_resident_updated],
@@ -342,7 +372,7 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
         sdt_syn_hh = settings.get("synHH_file")
         # Use the SDT Auto-Own HH field (user override or Output-Dir default).
         sdt_syn_auto = (self.lineEdit_SDTAutoHH.text().strip()
-                        or os.path.join(settings.get("scenarioDir"), "households_1.csv")).replace("/", "\\")
+                        or self._sdt_households_default()).replace("/", "\\")
         if not os.path.exists(sdt_syn_auto):
             QMessageBox.critical(self, "Error", "SDT Auto-Ownership households file not found:\n"
                                  f"{sdt_syn_auto}\n\nRun the SDT Resident model first to produce households_1.csv, "
@@ -350,7 +380,7 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
             return False
         LDT_households_template = os.path.join(settings.get("plugin_dir"), "templates", "ldt_syn_hh_template.dat")
         LDT_households_updated_basefile = "LDT_FL_Syn_hh.dat"
-        LDT_households_updated = os.path.join(settings.get("scenarioDir"), LDT_households_updated_basefile).replace("/", "\\")
+        LDT_households_updated = os.path.join(ldt_dir, LDT_households_updated_basefile).replace("/", "\\")
 
         print(f"ldtprep exe: {ldtprep_exe}")
         print(f"SDT Syn HH: {sdt_syn_hh}")
@@ -393,12 +423,12 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
 
         # Create LDT-resident properties file
         ldt_res_template = os.path.join(settings.get("plugin_dir"), "templates", "LDT_resident_control_template.txt")
-        properties_file = os.path.join(settings.get("scenarioDir"), "LDT_resident.txt").replace("/", "\\")
+        properties_file = os.path.join(ldt_dir, "LDT_resident.txt").replace("/", "\\")
 
 
         replacements = {
-            "OUTPUT_DIR" : settings.get("scenarioDir").replace("/", "\\"),
-            "INPUT_DIR" : settings.get("scenarioDir").replace("/", "\\"),
+            "OUTPUT_DIR" : ldt_dir.replace("/", "\\"),
+            "INPUT_DIR" : ldt_dir.replace("/", "\\"),
             "ROAD_SKIM" : road_skim.replace("\\", "/"),
             "RAIL_SKIM" : rail_skim.replace("\\", "/"),
             "AIR_SKIM" : air_skim.replace("\\", "/"),
@@ -420,7 +450,7 @@ class LDTResidentModel(QDialog, Ui_Dialog_LDTRes):
         # Run the LDT-resident model (ldt-run.exe) via the shared gated runner
         # (captures output, reports token/offline/model errors in a message box).
         if not run_gated_model(self, [ldt_exe, properties_file], "LDT-resident model",
-                               cwd=settings.get("scenarioDir"),
+                               cwd=ldt_dir,
                                log_path=ldt_log, console=False, append=True):
             return False
         print(f"Running LDT-resident model successful: {properties_file}")

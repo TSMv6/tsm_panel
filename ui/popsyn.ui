@@ -62,13 +62,50 @@
                 </widget>
                </item>
                <item row="1" column="0">
-                <widget class="QLabel" name="label_5">
+                <widget class="QLabel" name="label_OutputSubdir">
                  <property name="text">
-                  <string>Ouput File: HH</string>
+                  <string>Output subfolder</string>
                  </property>
                 </widget>
                </item>
-               <item row="1" column="2">
+               <item row="1" column="1" colspan="5">
+                <widget class="QLineEdit" name="lineEdit_OutputSubdir">
+                 <property name="placeholderText">
+                  <string>(blank = Scenario Directory)</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="1" column="6">
+                <widget class="QPushButton" name="browse_Outdir">
+                 <property name="text">
+                  <string>Browse</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="2" column="0" colspan="7">
+                <widget class="QLabel" name="label_OutputPath">
+                 <property name="styleSheet">
+                  <string notr="true">color: gray;</string>
+                 </property>
+                 <property name="text">
+                  <string>Writes to:</string>
+                 </property>
+                 <property name="wordWrap">
+                  <bool>true</bool>
+                 </property>
+                 <property name="textInteractionFlags">
+                  <set>Qt::LinksAccessibleByMouse|Qt::TextSelectableByMouse</set>
+                 </property>
+                </widget>
+               </item>
+               <item row="3" column="0">
+                <widget class="QLabel" name="label_5">
+                 <property name="text">
+                  <string>Output file: HH</string>
+                 </property>
+                </widget>
+               </item>
+               <item row="3" column="2">
                 <spacer name="horizontalSpacer_4">
                  <property name="orientation">
                   <enum>Qt::Horizontal</enum>
@@ -84,38 +121,38 @@
                  </property>
                 </spacer>
                </item>
-               <item row="2" column="0" colspan="2">
+               <item row="4" column="0" colspan="2">
                 <widget class="QLabel" name="label_6">
                  <property name="text">
-                  <string>Ouput File: PER</string>
+                  <string>Output file: PER</string>
                  </property>
                 </widget>
                </item>
-               <item row="2" column="6">
+               <item row="4" column="6">
                 <widget class="QPushButton" name="browse_SynPer">
                  <property name="text">
                   <string>Browse</string>
                  </property>
                 </widget>
                </item>
-               <item row="1" column="6">
+               <item row="3" column="6">
                 <widget class="QPushButton" name="browse_SynHH">
                  <property name="text">
                   <string>Browse</string>
                  </property>
                 </widget>
                </item>
-               <item row="1" column="3" colspan="3">
+               <item row="3" column="3" colspan="3">
                 <widget class="QLineEdit" name="lineEdit_SynHH">
                  <property name="text">
-                  <string>synthetic_hh.csv</string>
+                  <string>Syn_households.csv</string>
                  </property>
                 </widget>
                </item>
-               <item row="2" column="3" colspan="3">
+               <item row="4" column="3" colspan="3">
                 <widget class="QLineEdit" name="lineEdit_SynPer">
                  <property name="text">
-                  <string>synthetic_per.csv</string>
+                  <string>Syn_Persons.csv</string>
                  </property>
                 </widget>
                </item>

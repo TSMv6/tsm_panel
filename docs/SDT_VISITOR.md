@@ -9,6 +9,15 @@ tourism data rather than synthetic resident households.
 skim. **Outputs:** visitor tour and trip records that feed the trip-table and
 assignment steps.
 
+**Where outputs go:** the **Output subfolder** inside the Scenario Directory,
+`<Scenario Directory>/SDT_Vis` unless you type another name or leave it blank (the Scenario Directory itself). That covers the
+`sdt_visitor_*_<iteration>.csv` files, and for a visitor-only run also the
+generated control file, `tsm_landuse.csv` and the SDT logs. The folder is created
+on Save or Run, and the gray line under the field shows the full path. A visitor
+run started from the SDT Resident dialog (Visitor ticked) writes here too.
+agentPlans reads the visitor trips from this folder. The Scenario Directory
+itself is set only in Project Settings.
+
 ---
 
 ## How visitors are generated

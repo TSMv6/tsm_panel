@@ -5,6 +5,7 @@ from qgis.PyQt.QtWidgets import (QDialog, QFileDialog, QDockWidget, QMessageBox,
 from qgis.core import QgsProject, QgsVectorLayer
 from qgis.PyQt import uic  # For loading .ui dynamically
 from .tsm_settings import Config
+from .step_output import StepOutput
 from .model_run import run_gated_model, begin_run_console, closes_run_console
 # from .helper_functions import HelperFun 
 from qgis.PyQt.QtCore import Qt, QSettings
@@ -47,7 +48,6 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
         # self.browse_LDTLanduse.clicked.connect(lambda: self.select_file(self.lineEdit_LanduseDAT, "open"))
         self.populate_layer_combobox(self.comboBox_LU,"Polygon")
         self.browse_LDTSynHH.clicked.connect(lambda: self.select_file(self.lineEdit_LDTSynHH, "open"))
-        self.browse_OutputDir.clicked.connect(lambda: self.select_directory(self.lineEdit_OutDir))
         # self.pushButton_nHH.clicked.connect(self.check_nHH)
         self.checkBox_userRef.stateChanged.connect(self.check_userRef)
         # The reference-file browse button is wired ONCE here. check_userRef()
@@ -196,8 +196,11 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
                 self.comboBox_LU.setCurrentText(landuse_layer_name)
         if settings.get("LDT_visitor_SynHH"):
             self.lineEdit_LDTSynHH.setText(settings.get("LDT_visitor_SynHH"))
-        if settings.get("scenarioDir"):
-            self.lineEdit_OutDir.setText(settings.get("scenarioDir"))
+        # Outputs go to <Scenario Directory>/<Output subfolder> (default LDT_Vis).
+        # The scenario directory itself is set only in Project Settings (never
+        # written here).
+        self.out = StepOutput(self, "ldt_vis", self.lineEdit_OutputSubdir, self.label_OutputPath,
+                              self.browse_Outdir)
         if settings.get("LDT_visitor_nHH") :
             self.lineEdit_NumHH.setText("enter number of households")
         else:
@@ -259,16 +262,17 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
 
         # Suggest a reference tour file only when none is saved: future-year
         # scenarios sit as a subfolder of the run they increment from, so the
-        # parent's tour output is the natural reference.
+        # parent's tour output is the natural reference -- in the parent's LDT
+        # Visitor output subfolder (same name), or its root for older runs.
         if _yr > BASE_YEAR and self.checkBox_incremental.isChecked():
             _cur = (self.lineEdit_prevOut.text() or "").strip().lower()
             if _cur in ("", "none", "null"):
-                _pref = os.path.join(
-                    os.path.dirname(os.path.normpath(settings.get("scenarioDir") or "")),
-                    "OS_LD_tour_out.csv")
-                if os.path.exists(_pref):
-                    _pref = _pref.replace(chr(92), "/")
-                    self.lineEdit_prevOut.setText(_pref)
+                _parent = os.path.dirname(os.path.normpath(settings.get("scenarioDir") or ""))
+                for _pref in (os.path.join(_parent, settings.step_subdir("ldt_vis"), "OS_LD_tour_out.csv"),
+                              os.path.join(_parent, "OS_LD_tour_out.csv")):
+                    if _parent and os.path.exists(_pref):
+                        self.lineEdit_prevOut.setText(_pref.replace(chr(92), "/"))
+                        break
 
     def check_userRef(self, *_):
         """Enable the reference year / tour file with the checkbox. Only the
@@ -305,8 +309,11 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
 
     def update_settings(self, notify=True):
         """Persist the dialog. notify=False is used by Run, which saves first so
-        the run reads exactly what is on screen."""
+        the run reads exactly what is on screen. False (after a warning) when
+        the output subfolder is not valid; scenarioDir is never written here."""
         settings = Config()
+        if not self.out.commit():
+            return False
         settings.set("LDT_resident_InputDir", self.lineEdit_InputDir.text())
         settings.set("LDT_resident_RoadSkim", self.lineEdit_RoadSkim.text())
         settings.set("LDT_resident_RailSkim", self.lineEdit_RailSkim.text())
@@ -316,7 +323,6 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
         if landuse_layer is not None:
             settings.set("landuse_layer", landuse_layer.name())  
         settings.set("LDT_visitor_SynHH", self.lineEdit_LDTSynHH.text())
-        settings.set("scenarioDir", self.lineEdit_OutDir.text())
 
         # ldt_ext_calibrate / ldt_ext_mode and the station table are written by
         # the agentPlans / Trip List dialog, which owns the calibration now.
@@ -340,6 +346,7 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
         settings.check_and_save_to_file("scenario_settings_file")
         if notify:
             QMessageBox.information(self, "Settings Updated", "Project Specific settings have been updated.")
+        return True
             
     def cancel_action(self):
         print("Action canceled. Closing dialog.")
@@ -420,15 +427,17 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
         if not self.lineEdit_LDTSynHH.text():
             QMessageBox.critical(self, "Error", "Please select a synthetic household file.")
             return False
-        if not self.lineEdit_OutDir.text():
-            QMessageBox.critical(self, "Error", "Please select an output directory.")
-            return False
-
         # Save what is on screen first: the run reads the reference year and
         # tour file from the settings, so edits made without pressing Save were
         # ignored (and lost).
-        self.update_settings(notify=False)
+        if not self.update_settings(notify=False):
+            return False
         settings = Config()
+        # Every LDT visitor file (LDT_Landuse.dat, LDT_visitor_SynHH.dat, the
+        # control file, the logs, OS_LD_increment_tour_out.csv and the final
+        # OS_LD_tour_out.csv) goes to <Scenario Directory>/<Output subfolder>.
+        ldt_dir = self.out.out_dir()
+        print(f"LDT visitor outputs: {ldt_dir}")
         # Skims and vehicle_type_alts are read in place from where the dialog
         # points (ldt-run.exe takes absolute file names as-is). They used to be
         # looked up -- and, by the resident run, copied -- in the scenario dir,
@@ -445,7 +454,7 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
                 QMessageBox.critical(self, "Error", f"{_label} file not found:\n{_path}")
                 return False
         # One live-tail window for the whole LDT-visitor run (no per-step black windows).
-        begin_run_console(os.path.join(settings.get("scenarioDir"), "LDT_visitor.log"),
+        begin_run_console(os.path.join(ldt_dir, "LDT_visitor.log"),
                           "LDT Visitor - run log")
         #------------------------------------------------------------------------------------
         # Generate updated landuse data file
@@ -473,14 +482,14 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
             if not os.path.exists(_path):
                 QMessageBox.critical(self, "Error", f"{_label} not found in the LDT Input Directory:\n{_path}")
                 return False
-        ldt_resident_updated = os.path.join(settings.get("scenarioDir"), "LDT_Landuse.dat").replace("\\","/")
+        ldt_resident_updated = os.path.join(ldt_dir, "LDT_Landuse.dat").replace("\\","/")
         settings.set("LDT_resident_Landuse_updated", ldt_resident_updated)
         print(f"Updated Landuse file: {ldt_resident_updated}")
         print(f"OS landuse gpkg: {os_landuse_gpkg}")
         print(f"FL zone attributes: {fl_zone_attr}")
         print(f"Landuse layer path: {landuse_layer_path}")
         print(f"ldtprep exe: {ldtprep_exe}")
-        ldt_log = os.path.join(settings.get("scenarioDir"), "LDT_visitor.log")
+        ldt_log = os.path.join(ldt_dir, "LDT_visitor.log")
         try:
             result1 = Config().run_app([ldtprep_exe, "landuse", landuse_layer_path, os_landuse_gpkg, fl_zone_attr, ldt_resident_updated],
                                        log_path=ldt_log, console=True)
@@ -533,7 +542,7 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
                     "incrementing from (e.g. 2024 when running 2030), plus its "
                     "Reference Tour File.")
                 return False
-        out_ldt_syn_hh = os.path.join(settings.get("scenarioDir"), "LDT_visitor_SynHH.dat").replace("/", "\\")
+        out_ldt_syn_hh = os.path.join(ldt_dir, "LDT_visitor_SynHH.dat").replace("/", "\\")
         settings.set("LDT_visitor_SynHH_updated", out_ldt_syn_hh)
 
         print(f"ldtprep exe: {ldtprep_exe}")
@@ -577,11 +586,11 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
 
         # Create LDT-visitor properties file
         ldt_vis_template = os.path.join(settings.get("plugin_dir"), "templates", "LDT_visitor_control_template.txt")
-        properties_file = os.path.join(settings.get("scenarioDir"), "LDT_visitor.txt").replace("/", "\\")
+        properties_file = os.path.join(ldt_dir, "LDT_visitor.txt").replace("/", "\\")
 
         replacements = {
-            "OUTPUT_DIR" : settings.get("scenarioDir").replace("/", "\\"),
-            "INPUT_DIR" : settings.get("scenarioDir").replace("/", "\\"),
+            "OUTPUT_DIR" : ldt_dir.replace("/", "\\"),
+            "INPUT_DIR" : ldt_dir.replace("/", "\\"),
             "ROAD_SKIM" : road_skim.replace("\\", "/"),
             "RAIL_SKIM" : rail_skim.replace("\\", "/"),
             "AIR_SKIM" : air_skim.replace("\\", "/"),
@@ -609,8 +618,8 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
         # Run the LDT-visitor model (ldt-run.exe) via the shared gated runner
         # (captures output, reports token/offline/model errors in a message box).
         if not run_gated_model(self, [ldt_exe, properties_file], "LDT-visitor model",
-                               cwd=settings.get("scenarioDir"),
-                               log_path=os.path.join(settings.get("scenarioDir"), "LDT_visitor_run.log"),
+                               cwd=ldt_dir,
+                               log_path=os.path.join(ldt_dir, "LDT_visitor_run.log"),
                                console=True):
             return False
 
@@ -641,7 +650,7 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
         # The model has just run; confirm it produced the increment before
         # handing it to the append, which would otherwise fail obscurely inside
         # ldtprep on a missing input.
-        incr_expected = os.path.join(settings.get("scenarioDir"),
+        incr_expected = os.path.join(ldt_dir,
                                      "OS_LD_increment_tour_out.csv")
         if not os.path.exists(incr_expected):
             QMessageBox.critical(
@@ -657,7 +666,7 @@ class LDTVisitorModel(QDialog, Ui_Dialog_LDTos):
             QMessageBox.critical(self, "Error", f"Utility not found: {ldtprep_exe}")
             return False
         scenYear = settings.get("scenarioYear")
-        scenarioDir = settings.get("scenarioDir")
+        scenarioDir = ldt_dir
         tsm_location = settings.get("tsm_location")
         incremental_output = os.path.join(scenarioDir, "OS_LD_increment_tour_out.csv")
 

@@ -80,20 +80,33 @@ project-specific scenario. Left at the modeled values, no overwrite is applied.
 
 ---
 
+## Outputs (a subfolder of the scenario directory)
+
+Every file the LDT visitor run writes goes to the **Output subfolder** inside the
+Scenario Directory: `<Scenario Directory>/LDT_Vis` unless you type another name or leave it blank (the Scenario Directory itself)
+(`<out>` below). That covers `LDT_Landuse.dat`, `LDT_visitor_SynHH.dat`, the
+control file, the `LDT_visitor*.log` files, `OS_LD_increment_tour_out.csv` and
+the final `OS_LD_tour_out.csv`. The folder is created on Save or Run, and the
+gray line under the field shows the full path. agentPlans reads
+`OS_LD_tour_out.csv` from it. For a future-year incremental run, the suggested
+Reference Tour File is the parent scenario's `LDT_Vis/OS_LD_tour_out.csv` (or
+the parent folder itself for older runs). The Scenario Directory itself is set
+only in Project Settings.
+
 ## Configuration file
 
 When you click **Run**, the dialog writes the LDT control file the engine reads —
-`<scenario>/LDT_visitor.txt` (same `KEY value` format as `LDT_OS_config.txt`). The
+`<out>/LDT_visitor.txt` (same `KEY value` format as `LDT_OS_config.txt`). The
 fields you set on the left are written into it:
 
 | GUI field | Control key |
 |---|---|
 | Input Directory | LDT input folder: `os_landuse_<year>.gpkg` (out-of-state landuse) and `ldt_fl_zone_attributes.csv` (fixed FL zone area/centroid), used to build `LDT_Landuse.dat` |
 | Road / Rail / Air LOS (OMX) | `RoadLOSFileName` / `RailLOSFileName` / `AirLOSFileName` — full paths, read in place (not copied) |
-| Land-use (FL) | `ZoneLandUseFileName` = `<scenario>/LDT_Landuse.dat`, built by `ldtprep landuse` from this layer (FL) + the OS GeoPackage |
+| Land-use (FL) | `ZoneLandUseFileName` = `<out>/LDT_Landuse.dat`, built by `ldtprep landuse` from this layer (FL) + the OS GeoPackage |
 | Syn HH (FL/US) | `HouseholdFileName` |
 | Num of HHs | `numberOfHouseholds` |
-| Output Dir | `OutputDirectoryName` |
+| Output subfolder | `OutputDirectoryName` (and `InputDirectoryName`) |
 
 The coefficient files and model constants come from `config/ldt_coefficients`
 (`CoefficientDirectoryName`); they are fixed by the model and not edited here.

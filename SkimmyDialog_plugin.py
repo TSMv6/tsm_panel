@@ -7,9 +7,11 @@ from qgis.core import QgsProject
 from qgis.utils import iface
 from qgis.PyQt import uic  # For loading .ui dynamically
 from .tsm_settings import Config
+from .step_output import StepOutput, name_only
 
 from .Skimmy_ui import Ui_Dialog_Skimmy
 
+DEFAULT_SKIM = "FF_Skim.omx"
 SETTINGS_FILENAME = "skimmy_settings.txt"
 TRACE_SETTINGS_FILENAME = "skimmy_trace_settings.txt"
 
@@ -54,10 +56,22 @@ class FLSkim(QDialog, Ui_Dialog_Skimmy):
         # Default threads from General Configuration
         self.lineEdit_Threads.setText(str(settings.num_processors()))
 
+        # Outputs go to <Scenario Directory>/<Output subfolder> (default Skims).
+        # The skim / disconnected / trace fields hold FILE NAMES only (blank
+        # disconnected or trace = not written); the scenario directory itself is
+        # set only in Project Settings (never written here).
+        csv_flt = "CSV (*.csv)"
+        self.out = StepOutput(self, "skims", self.lineEdit_OutputSubdir, self.label_OutputPath,
+                              self.browse_Outdir,
+                              [(self.lineEdit_OutSkimFile, "skim_file", DEFAULT_SKIM,
+                                "OMX (*.omx);; CSV (*.csv)"),
+                               (self.lineEdit_disconnected, "disconnected_file", None, csv_flt),
+                               (self.lineEdit_debugOut, "skim_trace_path", None, csv_flt)])
+
         # Connections
-        self.browse_skimFile.clicked.connect(lambda: self.select_file(self.lineEdit_OutSkimFile, "save", "OMX (*.omx);; CSV (*.csv)"))
-        self.browse_debugFile.clicked.connect(lambda: self.select_file(self.lineEdit_debugOut, "save", "CSV (*.csv)"))
-        self.browse_disconnected.clicked.connect(lambda: self.select_file(self.lineEdit_disconnected, "save", "CSV (*.csv)"))
+        self.browse_skimFile.clicked.connect(lambda: self.out.select_file(self.lineEdit_OutSkimFile))
+        self.browse_debugFile.clicked.connect(lambda: self.out.select_file(self.lineEdit_debugOut))
+        self.browse_disconnected.clicked.connect(lambda: self.out.select_file(self.lineEdit_disconnected))
         self.browse_tileGeo.clicked.connect(lambda: self.select_file(self.lineEdit_tileGeo, "open", "CSV (*.csv)"))
         self.browse_tileDir.clicked.connect(self._pick_tile_dir)
         self.browse_tileIndex.clicked.connect(lambda: self.select_file(self.lineEdit_tileIndex, "save", "JSON (*.json)"))
@@ -99,14 +113,38 @@ class FLSkim(QDialog, Ui_Dialog_Skimmy):
                 edit.setText(str(settings.get(key)))
         if settings.get("skim_trace_enabled") is not None:
             self.path_traceGB.setChecked(self._str2bool(settings.get("skim_trace_enabled")))
+        # Output files: names only (they are always written to the subfolder).
+        self.out.apply_defaults()
+        self._match_skim_ext()
+        self.comboBox_Format.currentTextChanged.connect(lambda _t: self._match_skim_ext())
         self.populate_field_combos()
         self._fields_ready = True   # from here on a layer change keeps the user's picks
         self.toggle_tiled_fields()
 
+    def _match_skim_ext(self):
+        """Keep the skim file extension in step with the format (.omx / .csv)."""
+        fmt = self.comboBox_Format.currentText()
+        name = name_only(self.lineEdit_OutSkimFile.text())
+        stem, ext = os.path.splitext(name)
+        want = ".csv" if fmt == "csv" else ".omx"
+        if stem and ext.lower() in (".omx", ".csv") and ext.lower() != want:
+            self.lineEdit_OutSkimFile.setText(stem + want)
+
+    def _tile_paths(self, out_dir):
+        """Tile directory / index: as entered, or <output subfolder>/tiles and
+        <tiles>/tile_index.json when blank."""
+        tile_dir = (self.lineEdit_tileDir.text().strip() or (out_dir + "/tiles")).replace("\\", "/")
+        tile_index = self.lineEdit_tileIndex.text().strip() or (tile_dir.rstrip("/") + "/tile_index.json")
+        return tile_dir, tile_index.replace("\\", "/")
+
     def _pick_tile_dir(self):
         """Pick the tile output directory; default the index to <dir>/tile_index.json
         when it's empty (the index normally lives inside the tile directory)."""
-        directory = QFileDialog.getExistingDirectory(self, "Select Tile Directory")
+        try:
+            start = self.out.out_dir()
+        except ValueError:
+            start = ""
+        directory = QFileDialog.getExistingDirectory(self, "Select Tile Directory", start)
         if not directory:
             return
         self.lineEdit_tileDir.setText(directory)
@@ -141,12 +179,19 @@ class FLSkim(QDialog, Ui_Dialog_Skimmy):
         self._saved_fields = {k: settings.get("skim_" + k) for k in
                               ("dist_field", "time_field", "time_units", "toll_field")
                               if settings.get("skim_" + k)}
-        out_dir = Config().get("scenarioDir")
-        if not out_dir:
+        # The settings file lives in the output subfolder (older runs: the
+        # scenario folder itself).
+        scen = Config().get("scenarioDir")
+        if not scen:
             return
-        sfile = os.path.join(out_dir, SETTINGS_FILENAME)
-        if not os.path.exists(sfile):
-            print(f"No skim settings file at: {sfile}")
+        try:
+            out_dir = self.out.out_dir()
+        except ValueError:
+            out_dir = scen
+        sfile = next((f for f in (os.path.join(out_dir, SETTINGS_FILENAME),
+                                  os.path.join(scen, SETTINGS_FILENAME)) if os.path.exists(f)), None)
+        if not sfile:
+            print(f"No skim settings file in: {out_dir}")
             return
         cfg = self._parse_settings_file(sfile)
         print(f"Loading skim settings from: {sfile}")
@@ -194,6 +239,13 @@ class FLSkim(QDialog, Ui_Dialog_Skimmy):
 
     def update_settings(self):
         settings = Config()
+        # Validates + creates the output subfolder and records it and the full
+        # skim / disconnected / trace paths (inside it). scenarioDir is never
+        # changed here.
+        self.out.apply_defaults()
+        self._match_skim_ext()
+        if not self.out.commit():
+            return
         settings.set("link_layer_name", self.comboBox_Linklayer.currentText())
         settings.set("node_layer_name", self.comboBox_Nodelayer.currentText())
         self._save_field_settings(settings)
@@ -201,18 +253,15 @@ class FLSkim(QDialog, Ui_Dialog_Skimmy):
         settings.set("time_coeff", self.lineEdit_timeCoeff.text())
         settings.set("cost_coeff", self.lineEdit_costCoeff.text())
         settings.set("dist_coeff", self.lineEdit_distCoeff.text())
-        settings.set("skim_file", self.lineEdit_OutSkimFile.text())
         # Tiled-OMX + disconnected fields (previously only written to skimmy_settings.txt
         # on Run, so Save lost them and View Settings never showed them).
         settings.set("tile_geo_file", self.lineEdit_tileGeo.text())
         settings.set("tile_dir", self.lineEdit_tileDir.text())
         settings.set("tile_index_file", self.lineEdit_tileIndex.text())
-        settings.set("disconnected_file", self.lineEdit_disconnected.text())
         # Path Trace (debug) fields -- previously not persisted, so they vanished on reload.
         settings.set("skim_trace_enabled", self.path_traceGB.isChecked())
         settings.set("skim_trace_origin", self.lineEdit_DebugStart.text())
         settings.set("skim_trace_dest", self.lineEdit_DebugEnd.text())
-        settings.set("skim_trace_path", self.lineEdit_debugOut.text())
         self._save_field_settings(settings)
         settings.check_and_save_to_file("scenario_settings_file")
         QMessageBox.information(self, "Settings Updated", "Skim settings have been updated.")
@@ -453,28 +502,31 @@ class FLSkim(QDialog, Ui_Dialog_Skimmy):
         link_path, node_path = self._resolve_network()
         if not link_path:
             return False
-        skim_file = self.lineEdit_OutSkimFile.text().strip()
-        if not skim_file:
-            QMessageBox.critical(self, "Error", "Please select an output skim file.")
+        # Every Skimmy file (skim, logs, settings, intermediate CSVs) goes to
+        # <Scenario Directory>/<Output subfolder>, created if missing.
+        self.out.apply_defaults()
+        self._match_skim_ext()
+        output_dir = self.out.commit()
+        if not output_dir:
             return False
+        skim_file = self.out.out_file(self.lineEdit_OutSkimFile)
+        disconnected = self.out.out_file(self.lineEdit_disconnected)
+        trace_out = self.out.out_file(self.lineEdit_debugOut)
+        tile_dir, tile_index = self._tile_paths(output_dir)
+        print(f"Skimmy outputs: {output_dir}")
         # One live-tail window for the whole Skimmy run (no per-step black windows).
-        begin_run_console(os.path.join(os.path.dirname(skim_file) or ".", "Skimmy.log"),
-                          "Skimmy - run log")
+        begin_run_console(os.path.join(output_dir, "Skimmy.log"), "Skimmy - run log")
         if not self._check_coefficients():
             return False
 
         output_format = self.comboBox_Format.currentText()
-        if output_format == "tiled_omx" and not (self.lineEdit_tileGeo.text().strip()
-                                                  and self.lineEdit_tileDir.text().strip()
-                                                  and self.lineEdit_tileIndex.text().strip()):
-            QMessageBox.critical(self, "Error", "tiled_omx output needs the tile geo file, tile directory, and tile index file.")
+        if output_format == "tiled_omx" and not self.lineEdit_tileGeo.text().strip():
+            QMessageBox.critical(self, "Error", "tiled_omx output needs the tile geo file.")
             return False
 
         pathskim_exe, gpkgcsv_exe = self._resolve_apps()
         if not pathskim_exe:
             return False
-
-        output_dir = os.path.dirname(skim_file)
 
         # 1) gpkg -> PathSkim CSVs
         prepared = self._prepare_network(gpkgcsv_exe, link_path, node_path, output_dir)
@@ -492,17 +544,18 @@ class FLSkim(QDialog, Ui_Dialog_Skimmy):
                 f.write(f"output_format        = {output_format}\n")
                 f.write(f"skim_file            = {skim_file}\n")
                 f.write(f"use_threads          = {threads}\n")
-                if self.lineEdit_disconnected.text().strip():
-                    f.write(f"disconnected_file = {self.lineEdit_disconnected.text().strip()}\n")
+                if disconnected:
+                    f.write(f"disconnected_file = {disconnected}\n")
                 if output_format == "tiled_omx":
+                    os.makedirs(tile_dir, exist_ok=True)
                     f.write(f"tile_geo_file   = {self.lineEdit_tileGeo.text().strip()}\n")
-                    f.write(f"tile_dir        = {self.lineEdit_tileDir.text().strip()}\n")
-                    f.write(f"tile_index_file = {self.lineEdit_tileIndex.text().strip()}\n")
+                    f.write(f"tile_dir        = {tile_dir}\n")
+                    f.write(f"tile_index_file = {tile_index}\n")
                 f.write(f"debug        = {debug}\n")
                 if debug:
                     f.write(f"debug_start  = {self.lineEdit_DebugStart.text().strip()}\n")
                     f.write(f"debug_end    = {self.lineEdit_DebugEnd.text().strip()}\n")
-                    f.write(f"debug_path   = {self.lineEdit_debugOut.text().strip()}\n")
+                    f.write(f"debug_path   = {trace_out}\n")
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Error writing skim settings: {e}")
             return False
@@ -545,16 +598,15 @@ class FLSkim(QDialog, Ui_Dialog_Skimmy):
         if not pathskim_exe:
             return False
 
-        # Outputs go next to the skim (or the scenario folder if no skim is set).
-        skim_file = self.lineEdit_OutSkimFile.text().strip()
-        output_dir = os.path.dirname(skim_file) if skim_file else (Config().get("scenarioDir") or "")
-        if not output_dir or not os.path.isdir(output_dir):
-            QMessageBox.critical(self, "Error", "Set the Output Skim (its folder holds the trace outputs).")
+        # Trace outputs go to the output subfolder (created if missing).
+        try:
+            output_dir = self.out.out_dir(create=True)
+        except (ValueError, OSError) as e:
+            QMessageBox.critical(self, "Output subfolder", str(e))
             return False
-        trace_path = self.lineEdit_debugOut.text().strip()
-        if not trace_path:
-            trace_path = os.path.join(output_dir, f"trace_{origin}-{dest}.csv").replace("\\", "/")
-            self.lineEdit_debugOut.setText(trace_path)
+        if not name_only(self.lineEdit_debugOut.text()):
+            self.lineEdit_debugOut.setText(f"trace_{origin}-{dest}.csv")
+        trace_path = self.out.out_file(self.lineEdit_debugOut)
 
         begin_run_console(os.path.join(output_dir, "Skimmy_trace.log"), "Skimmy - path trace")
         prepared = self._prepare_network(gpkgcsv_exe, link_path, node_path, output_dir)
@@ -629,7 +681,6 @@ class FLSkim(QDialog, Ui_Dialog_Skimmy):
     def update_settings_silent(self):
         settings = Config()
         settings.set("output_format", self.comboBox_Format.currentText())
-        settings.set("skim_file", self.lineEdit_OutSkimFile.text())
         settings.set("link_layer_name", self.comboBox_Linklayer.currentText())
         settings.set("node_layer_name", self.comboBox_Nodelayer.currentText())
         self._save_field_settings(settings)

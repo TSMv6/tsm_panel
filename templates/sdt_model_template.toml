@@ -16,6 +16,8 @@ synthetic_households      = "{syn_hh}"
 synthetic_persons         = "{syn_per}"
 taz_data                  = "{tsm_landuse}"
 output_dir                = "{output_dir}"
+# Visitor outputs (sdt_visitor_*) go to their own folder (SDT_Vis).
+visitor_output_dir        = "{visitor_output_dir}"
 resident_coefficients_dir = "config/sdt_resident_coefficients"
 visitor_coefficients_dir  = "config/sdt_visitor_coefficients"
 stop_frequency_dist       = "config/sdt_parameters/ResidentStopFrequencyDistributions.csv"

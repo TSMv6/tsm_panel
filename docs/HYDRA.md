@@ -580,6 +580,14 @@ is the trip row and `agent_uid` is the combined id.
 
 ## Outputs
 
+Everything a HyDRA run writes goes to the **Output subfolder** inside the
+Scenario Directory: `<Scenario Directory>/HyDRA` unless you type another name or leave it blank (the Scenario Directory itself).
+That covers the control file, `Hydra.log`, the network CSVs, link performance,
+agent plans/paths, the checkpoint and the visualizer. The folder is created on
+Save or Run, and the gray line under the field shows the full path. An older
+saved output directory inside the scenario directory carries over as the
+subfolder name. The Scenario Directory itself is set only in Project Settings.
+
 - **Link performance** — always written, one file per resolution actually used:
   `link_performance_macroDTA.csv`, `…_mesoDTA.csv` (and micro); a static (STA)
   run writes a single `link_performance.csv` and no meso file. Time-sliced volume,

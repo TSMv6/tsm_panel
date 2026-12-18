@@ -9,11 +9,21 @@ from qgis.PyQt import uic  # For loading .ui dynamically
 from qgis.PyQt.QtCore import Qt, QEvent
 from qgis.PyQt.QtGui import QStandardItemModel, QStandardItem
 from .tsm_settings import Config
+from .step_output import StepOutput, name_only
 from . import msr_region
 from .network_version import fill_versions, set_version, version
 
-# Name of the netPrep control file written/read in the scenario (output) directory.
+# Name of the netPrep control file written/read in the output subfolder.
 SETTINGS_FILENAME = "link_consolidation_settings.txt"
+
+# Output file fields: (widget, Config key, default file name). The widgets hold
+# names only; the files always go to <Scenario Directory>/<Output subfolder>.
+OUTPUT_FILES = (
+    ("lineEdit_TSMLink", "TSM_Link_File", "TSM_Link.gpkg"),
+    ("lineEdit_TSMNode", "TSM_Node_File", "TSM_Node.gpkg"),
+    ("lineEdit_MSRLink", "MSR_Link_File", "MSR_Link.gpkg"),
+    ("lineEdit_MSRNode", "MSR_Node_File", "MSR_Node.gpkg"),
+)
 
 # Centroid-connector attributes passed to netPrep. They are model inputs rather
 # than engine constants, but they change rarely enough not to deserve their own
@@ -171,8 +181,14 @@ class TsmNetManDialog(QDialog, Ui_Dialog):
             self.lineEdit_ScenarioName.setText(settings.get("scenarioName"))
         # Network Year is NOT set here: Project Settings owns it, and the run
         # reads it from Config. Two widgets writing one value is how they drift.
-        if settings.get("scenarioDir"):
-            self.output_directory.setText(settings.get("scenarioDir"))
+        # Outputs go to <Scenario Directory>/<Output subfolder> (default Network).
+        # The scenario directory itself is owned by Project Settings: this
+        # dialog only names its subfolder and never writes scenarioDir.
+        # The output file fields hold FILE NAMES only (step_output.StepOutput).
+        gpkg = "GeoPackage (*.gpkg)"
+        self.out = StepOutput(self, "network", self.lineEdit_OutputSubdir, self.label_OutputPath,
+                              self.browse_Outdir,
+                              [(getattr(self, e), k, d, gpkg) for e, k, d in OUTPUT_FILES])
         # Shared GeoMaster layers + network version come from Config (set once in
         # Project Settings, or a prior run) so they are not re-picked per widget.
         # The scenario settings file, loaded below, still overrides these.
@@ -185,14 +201,6 @@ class TsmNetManDialog(QDialog, Ui_Dialog):
         # This widget's own fields (outputs + run options) also persist in Config,
         # so restore them here -- otherwise an OK without a Run leaves them blank
         # on reopen (the settings file below still wins when it has them).
-        if settings.get("TSM_Link_File"):
-            self.lineEdit_TSMLink.setText(settings.get("TSM_Link_File"))
-        if settings.get("TSM_Node_File"):
-            self.lineEdit_TSMNode.setText(settings.get("TSM_Node_File"))
-        if settings.get("MSR_Link_File"):
-            self.lineEdit_MSRLink.setText(settings.get("MSR_Link_File"))
-        if settings.get("MSR_Node_File"):
-            self.lineEdit_MSRNode.setText(settings.get("MSR_Node_File"))
         if settings.get("model_resolution"):
             self.modelResolution.setCurrentText(str(settings.get("model_resolution")))
         if settings.get("bool_Counts") is not None:
@@ -263,11 +271,10 @@ class TsmNetManDialog(QDialog, Ui_Dialog):
         self._apply_default_output_files()
 
         # Connect buttons
-        self.browse_Outdir.clicked.connect(self.select_directory)
-        self.browse_TSMLink.clicked.connect(lambda: self.select_file(self.lineEdit_TSMLink, "save"))
-        self.browse_TSMNode.clicked.connect(lambda: self.select_file(self.lineEdit_TSMNode, "save"))
-        self.browse_MSRLink.clicked.connect(lambda: self.select_file(self.lineEdit_MSRLink, "save"))
-        self.browse_MSRNode.clicked.connect(lambda: self.select_file(self.lineEdit_MSRNode, "save"))
+        self.browse_TSMLink.clicked.connect(lambda: self.out.select_file(self.lineEdit_TSMLink))
+        self.browse_TSMNode.clicked.connect(lambda: self.out.select_file(self.lineEdit_TSMNode))
+        self.browse_MSRLink.clicked.connect(lambda: self.out.select_file(self.lineEdit_MSRLink))
+        self.browse_MSRNode.clicked.connect(lambda: self.out.select_file(self.lineEdit_MSRNode))
         # Zone ids are read from the centroid layer; refresh the line on change.
         self.lineLayerCombo_2.currentIndexChanged.connect(lambda _i: self._show_zone_ids())
         self.modelResolution.currentTextChanged.connect(lambda _t: self._show_zone_ids())
@@ -312,20 +319,31 @@ class TsmNetManDialog(QDialog, Ui_Dialog):
 
     def _resolve_settings_file(self):
         """Return the path to link_consolidation_settings.txt for this scenario."""
-        out_dir = self.output_directory.text().strip()
-        if not out_dir or out_dir == "Select Output Directory":
-            out_dir = Config().get("scenarioDir") or ""
-        if not out_dir:
+        try:
+            return os.path.join(self._out_dir(), SETTINGS_FILENAME).replace("\\", "/")
+        except ValueError:
             return None
-        return os.path.join(out_dir, SETTINGS_FILENAME).replace("\\", "/")
+
+    # -- output subfolder (step_output.StepOutput) ------------------------------
+    _name_only = staticmethod(name_only)
+
+    def _out_dir(self, create=False):
+        return self.out.out_dir(create)
+
+    def _out_file(self, edit_name):
+        return self.out.out_file(getattr(self, edit_name))
 
     def load_from_settings_file(self):
-        """Populate the dialog from the existing settings file, if present."""
-        out_dir = Config().get("scenarioDir")
-        if not out_dir:
+        """Populate the dialog from the existing settings file, if present:
+        the output subfolder's copy, else one a run before subfolders left in
+        the scenario directory."""
+        scen = Config().get("scenarioDir")
+        if not scen:
             print("No scenario directory set; skipping settings-file load.")
             return
-        sfile = os.path.join(out_dir, SETTINGS_FILENAME)
+        sfile = self._resolve_settings_file() or ""
+        if not os.path.exists(sfile):
+            sfile = os.path.join(scen, SETTINGS_FILENAME)
         if not os.path.exists(sfile):
             print(f"No link consolidation settings file found at: {sfile}")
             return
@@ -373,12 +391,11 @@ class TsmNetManDialog(QDialog, Ui_Dialog):
         if cfg.get("MERGE_FIELDS") and not saved.get("merge_fields"):
             self.comboBox_MergeFields.set_checked(self._split_fields(cfg["MERGE_FIELDS"]))
 
-        if cfg.get("output_dir"):
-            self.output_directory.setText(cfg["output_dir"])
-        for key, edit in (("TSM_Link_File", self.lineEdit_TSMLink), ("TSM_Node_File", self.lineEdit_TSMNode),
-                          ("MSR_Link_File", self.lineEdit_MSRLink), ("MSR_Node_File", self.lineEdit_MSRNode)):
+        # output_dir in the file is not read back: the output folder is the
+        # saved subfolder of the scenario directory. File names still are.
+        for edit_name, key, _default in OUTPUT_FILES:
             if cfg.get(key) and not saved.get(key):
-                edit.setText(cfg[key])
+                getattr(self, edit_name).setText(self._name_only(cfg[key]))
 
         self.toggle_msr_fields()
         self.toggle_network_version()
@@ -531,8 +548,14 @@ class TsmNetManDialog(QDialog, Ui_Dialog):
     def update_settings(self):
         """Persist the current selections into the Config store."""
         settings = Config()
+        # The output subfolder must be a folder inside the scenario directory;
+        # scenarioDir itself is never written here (Project Settings owns it).
+        # commit() also stores the four full file paths (Config keys) that
+        # downstream steps read, always inside the output subfolder.
+        out_dir = self.out.commit()
+        if not out_dir:
+            return
         settings.set("scenarioName", self.lineEdit_ScenarioName.text())
-        settings.set("scenarioDir", self.output_directory.text().strip())
         settings.set("network_version", version(self.networkVersion))
         settings.set("model_resolution", self.modelResolution.currentText())
         settings.set("netprep_capacities_file", self.lineEdit_Capacities.text())
@@ -549,14 +572,10 @@ class TsmNetManDialog(QDialog, Ui_Dialog):
         settings.set("GM_node_layer", self.nodeLayerCombo.currentText())
         settings.set("GM_centroid_layer", self.lineLayerCombo_2.currentText())
         settings.set("GM_cencon_layer", self.lineLayerCombo_3.currentText())
-        settings.set("TSM_Link_File", self.lineEdit_TSMLink.text())
-        settings.set("TSM_Node_File", self.lineEdit_TSMNode.text())
-        if self.lineEdit_MSRLink.text().strip():
-            settings.set("MSR_Link_File", self.lineEdit_MSRLink.text().strip())
-        if self.lineEdit_MSRNode.text().strip():
-            settings.set("MSR_Node_File", self.lineEdit_MSRNode.text().strip())
         settings.check_and_save_to_file("scenario_settings_file")
-        QMessageBox.information(self, "Settings Updated", "Project Specific settings have been updated.")
+        QMessageBox.information(self, "Settings Updated",
+                                "Project Specific settings have been updated.\n\n"
+                                f"Link consolidation outputs: {out_dir}")
 
     @staticmethod
     def _msr_external_ids(output_dir):
@@ -581,28 +600,11 @@ class TsmNetManDialog(QDialog, Ui_Dialog):
         print("Action canceled. Closing dialog.")
         self.reject()
 
-    def select_directory(self):
-        directory = QFileDialog.getExistingDirectory(self, "Select Directory")
-        if directory:
-            self.output_directory.setText(directory)
-            self._apply_default_output_files()
-
     def _apply_default_output_files(self):
-        """Default the TSM Link/Node output paths to <output_dir>/TSM_Link.gpkg
-        and TSM_Node.gpkg whenever they are blank, so netPrep always has a place
-        to write and the consolidated layers load back automatically."""
-        out_dir = self.output_directory.text().strip()
-        if not out_dir or out_dir == "Select Output Directory":
-            return
-        out_dir = out_dir.replace("\\", "/")
-        if not self.lineEdit_TSMLink.text().strip():
-            self.lineEdit_TSMLink.setText(f"{out_dir}/TSM_Link.gpkg")
-        if not self.lineEdit_TSMNode.text().strip():
-            self.lineEdit_TSMNode.setText(f"{out_dir}/TSM_Node.gpkg")
-        if not self.lineEdit_MSRLink.text().strip():
-            self.lineEdit_MSRLink.setText(f"{out_dir}/MSR_Link.gpkg")
-        if not self.lineEdit_MSRNode.text().strip():
-            self.lineEdit_MSRNode.setText(f"{out_dir}/MSR_Node.gpkg")
+        """Default the output file names (TSM_Link.gpkg, ...) whenever they are
+        blank, so netPrep always has a place to write and the consolidated
+        layers load back automatically."""
+        self.out.apply_defaults()
 
     def select_file(self, line_edit, type, file_filter="GeoPackage (*.gpkg);; Shapefiles (*.shp)"):
         if type == "open":
@@ -712,16 +714,17 @@ class TsmNetManDialog(QDialog, Ui_Dialog):
         # Network Year comes from Project Settings, not from this dialog.
         selected_year = (settings.get("networkYear") or "").strip()
         model_resolution = self.modelResolution.currentText()
-        output_dir = self.output_directory.text().strip()
-        # Ensure default output paths are filled so the run always has loadable
-        # TSM_Link / TSM_Node targets even if the fields were cleared.
+        # Every output goes to <Scenario Directory>/<Output subfolder>, created
+        # if missing. Default file names fill any blank field.
+        # A run uses (and so records) the subfolder and file paths on screen,
+        # so downstream steps read the files this run writes.
         self._apply_default_output_files()
-        output_linkfile = self.lineEdit_TSMLink.text().strip()
-        output_nodefile = self.lineEdit_TSMNode.text().strip()
-
-        if not output_dir or output_dir == "Select Output Directory":
-            QMessageBox.critical(self, "Error", "Please select an output directory.")
+        output_dir = self.out.commit()
+        if not output_dir:
             return False
+        output_linkfile = self._out_file("lineEdit_TSMLink")
+        output_nodefile = self._out_file("lineEdit_TSMNode")
+        print(f"Link consolidation outputs: {output_dir}")
         if not selected_year:
             QMessageBox.critical(
                 self, "Error",
@@ -758,8 +761,8 @@ class TsmNetManDialog(QDialog, Ui_Dialog):
                     "(RPM region or user-defined boundary) and click 'Create MSR LU'.\n\n"
                     f"Region file: {msr_zones_file or '(none)'}")
                 return False
-            msr_linkfile = self.lineEdit_MSRLink.text().strip()
-            msr_nodefile = self.lineEdit_MSRNode.text().strip()
+            msr_linkfile = self._out_file("lineEdit_MSRLink")
+            msr_nodefile = self._out_file("lineEdit_MSRNode")
 
         bool_Counts = self.checkBox_Counts.isChecked()
         # User-selected ground-count field(s) (multi-select next to Keep Counts),

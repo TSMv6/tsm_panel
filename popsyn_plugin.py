@@ -4,9 +4,15 @@ from qgis.PyQt.QtWidgets import QDialog, QFileDialog, QMessageBox
 from qgis.core import QgsProject
 from qgis.PyQt import uic  # For loading .ui dynamically
 from .tsm_settings import Config
+from .step_output import StepOutput, name_only
 from .model_run import run_gated_model, begin_run_console, closes_run_console, end_run_console
 
 from .popsyn_ui import Ui_Dialog_PopSyn
+
+
+SYN_HH = "Syn_households.csv"
+SYN_PER = "Syn_Persons.csv"
+LEGACY_NAMES = ("synthetic_hh.csv", "synthetic_per.csv")
 
 
 class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
@@ -35,10 +41,18 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
             name = settings.get("landuse_layer")
             if name in [self.comboBox_LUlayer.itemText(i) for i in range(self.comboBox_LUlayer.count())]:
                 self.comboBox_LUlayer.setCurrentText(name)
-        if settings.get("synHH_file"):
-            self.lineEdit_SynHH.setText(settings.get("synHH_file"))
-        if settings.get("synPer_file"):
-            self.lineEdit_SynPer.setText(settings.get("synPer_file"))
+        # Outputs go to <Scenario Directory>/<Output subfolder> (default PopSyn).
+        # The output file fields hold FILE NAMES only; the scenario directory
+        # itself is set only in Project Settings (never written here).
+        csv = "CSV (*.csv)"
+        self.out = StepOutput(self, "popsyn", self.lineEdit_OutputSubdir, self.label_OutputPath,
+                              self.browse_Outdir,
+                              [(self.lineEdit_SynHH, "synHH_file", SYN_HH, csv),
+                               (self.lineEdit_SynPer, "synPer_file", SYN_PER, csv)])
+        # The old default names give way to Syn_households.csv / Syn_Persons.csv.
+        for edit, new in ((self.lineEdit_SynHH, SYN_HH), (self.lineEdit_SynPer, SYN_PER)):
+            if name_only(edit.text()).lower() in LEGACY_NAMES:
+                edit.setText(new)
         if settings.get("GQ_in_POP"):
             self.checkBox_GQ.setChecked(settings.get("GQ_in_POP") is True)
         if settings.get("runPopsim_incrementally"):
@@ -53,8 +67,8 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
                     self.comboBox_RefLUlayer.setCurrentText(rname)
 
         # Connections
-        self.browse_SynHH.clicked.connect(lambda: self.select_file(self.lineEdit_SynHH, "save"))
-        self.browse_SynPer.clicked.connect(lambda: self.select_file(self.lineEdit_SynPer, "save"))
+        self.browse_SynHH.clicked.connect(lambda: self.out.select_file(self.lineEdit_SynHH))
+        self.browse_SynPer.clicked.connect(lambda: self.out.select_file(self.lineEdit_SynPer))
         self.checkBox_Increment.clicked.connect(self.update_incremental_state)
         # Connect run/ok/cancel ONCE here. These must NOT live in
         # update_incremental_state(), which re-runs on every Increment toggle and
@@ -120,10 +134,11 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
 
     def update_settings(self):
         settings = Config()
-        if self.lineEdit_SynHH.text():
-            settings.set("synHH_file", self.lineEdit_SynHH.text())
-        if self.lineEdit_SynPer.text():
-            settings.set("synPer_file", self.lineEdit_SynPer.text())
+        # Validates + creates the output subfolder and records it and the full
+        # synHH/synPer paths (inside it). scenarioDir is never changed here.
+        self.out.apply_defaults()
+        if not self.out.commit():
+            return
         if self.comboBox_LUlayer.currentData():
             settings.set("landuse_layer", self.comboBox_LUlayer.currentData().name())
         settings.set("GQ_in_POP", self.checkBox_GQ.isChecked())
@@ -212,8 +227,17 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
             QMessageBox.warning(self, "Warning", "Please set a scenario directory in Project Settings.")
             return False
 
+        # Every PopSyn file (logs, control land use, PopSim HH_/GQ_ outputs,
+        # incremental work files, Syn_households/Syn_Persons) goes to
+        # <Scenario Directory>/<Output subfolder>, created if missing.
+        self.out.apply_defaults()
+        popsyn_dir = self.out.commit()
+        if not popsyn_dir:
+            return False
+        print(f"PopSyn outputs: {popsyn_dir}")
+
         # One live-tail window for the whole PopSyn run (no per-step black windows).
-        begin_run_console(os.path.join(scenario_dir, "PopSyn.log"), "PopSyn - run log")
+        begin_run_console(os.path.join(popsyn_dir, "PopSyn.log"), "PopSyn - run log")
 
         landuse_layer = self.comboBox_LUlayer.currentData()
         if not landuse_layer:
@@ -297,19 +321,19 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
                     "rebuild it: open Project Settings and Save.")
                 return False
         key_args = ["--src-key", "PopSyn_Index"] if by_index else []
-        se_data = os.path.join(scenario_dir, "popsyn_landuse.csv" if has_index
+        se_data = os.path.join(popsyn_dir, "popsyn_landuse.csv" if has_index
                                else "tsm_landuse.csv").replace("\\", "/")
         lu_default = "-" if has_index else os.path.join(
             tsm_location, "Inputs", "landuse", "tsm_landuse_default.csv").replace("\\", "/")
-        prep_log = os.path.join(scenario_dir, "PopSyn_landuse.log")
+        prep_log = os.path.join(popsyn_dir, "PopSyn_landuse.log")
         try:
             if incremental:
                 # Aggregate BOTH scenario and reference to TSM level, then delta at
                 # TSM (key TAZ), growth floored at 0 (PopSim synthesizes only the
                 # increment; shrink is handled at the append step). PopSim-only --
                 # SDT/LDT use the full user land use.
-                scen_tsm = os.path.join(scenario_dir, "scenario_tsm_landuse.csv").replace("\\", "/")
-                ref_tsm = os.path.join(scenario_dir, "reference_tsm_landuse.csv").replace("\\", "/")
+                scen_tsm = os.path.join(popsyn_dir, "scenario_tsm_landuse.csv").replace("\\", "/")
+                ref_tsm = os.path.join(popsyn_dir, "reference_tsm_landuse.csv").replace("\\", "/")
                 ra = settings.run_app([se_agg_exe, landuse_path, scen_tsm, lu_default] + key_args,
                                       log_path=prep_log, console=True)
                 rb = settings.run_app([se_agg_exe, ref_landuse_path, ref_tsm, lu_default] + key_args,
@@ -372,8 +396,8 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
         tmpl_hh = os.path.join(plugin_dir, "templates", "popsim_run_HH_template.toml")
         tmpl_gq = os.path.join(plugin_dir, "templates", "popsim_run_GQ_template.toml")
         try:
-            self._generate_toml(tmpl_hh, hh_toml, scenario_dir, threads, tsm_location, plugin_dir, se_data)
-            self._generate_toml(tmpl_gq, gq_toml, scenario_dir, threads, tsm_location, plugin_dir, se_data)
+            self._generate_toml(tmpl_hh, hh_toml, popsyn_dir, threads, tsm_location, plugin_dir, se_data)
+            self._generate_toml(tmpl_gq, gq_toml, popsyn_dir, threads, tsm_location, plugin_dir, se_data)
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Error writing PopSim TOML configs: {e}")
             return False
@@ -382,7 +406,7 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
         #    streamed live to a log next to the user's outputs (scenario dir) so it's
         #    visible/tailable -- the QGIS GUI has no console.
         for toml_path, label in ((hh_toml, "HH"), (gq_toml, "GQ")):
-            log_path = os.path.join(scenario_dir, f"PopSyn_{label}.log")
+            log_path = os.path.join(popsyn_dir, f"PopSyn_{label}.log")
             print(f"PopSyn {label}: log -> {log_path}")
             if not run_gated_model(self, [popsim_exe, toml_path], f"PopSyn ({label})",
                                    log_path=log_path, console=True):
@@ -391,19 +415,15 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
         # 4) Resolve the user's output files (synHH/synPer) and combine HH + GQ
         # (C++ popsimprep -- fast streaming). Non-incremental writes the combined
         # population STRAIGHT to synHH/synPer (no intermediate "Combined" dir).
-        synHH = self.lineEdit_SynHH.text().strip()
-        synPer = self.lineEdit_SynPer.text().strip()
-        if not synHH or synHH == "synthetic_hh.csv":
-            synHH = os.path.join(scenario_dir, "synthetic_hh.csv")
-        if not synPer or synPer == "synthetic_per.csv":
-            synPer = os.path.join(scenario_dir, "synthetic_per.csv")
+        synHH = self.out.out_file(self.lineEdit_SynHH)
+        synPer = self.out.out_file(self.lineEdit_SynPer)
 
         # Incremental combines the delta synthesis into incremental_* files in the
         # scenario folder (read by the append step; no "Combined" folder);
         # non-incremental combines directly to the final outputs.
         if incremental:
-            comb_hh = os.path.join(scenario_dir, "incremental_synthetic_households.csv").replace("\\", "/")
-            comb_per = os.path.join(scenario_dir, "incremental_synthetic_persons.csv").replace("\\", "/")
+            comb_hh = os.path.join(popsyn_dir, "incremental_synthetic_households.csv").replace("\\", "/")
+            comb_per = os.path.join(popsyn_dir, "incremental_synthetic_persons.csv").replace("\\", "/")
         else:
             comb_hh, comb_per = synHH, synPer
         try:
@@ -412,10 +432,10 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
             # incremental: the full scenario land use, not the delta) rewrites
             # the households' TAZ to the parent TSM zone and appends PopSyn_Index.
             zone_map = (scen_tsm if incremental else se_data) if has_index else None
-            r = settings.run_app([popsimprep_exe, "combine", scenario_dir, scenario_dir, comb_hh, comb_per,
+            r = settings.run_app([popsimprep_exe, "combine", popsyn_dir, popsyn_dir, comb_hh, comb_per,
                                   "--hh-prefix", "HH_", "--gq-prefix", "GQ_"] +
                                  (["--zone-map", zone_map] if zone_map else []),
-                                 log_path=os.path.join(scenario_dir, "PopSyn_combine.log"), console=True)
+                                 log_path=os.path.join(popsyn_dir, "PopSyn_combine.log"), console=True)
             if r.returncode != 0 or not os.path.exists(comb_hh):
                 QMessageBox.critical(self, "Error", "Combining HH + GQ outputs failed.")
                 return False
@@ -426,7 +446,7 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
         # 5) Incremental only: merge the combined delta synthesis onto the reference
         # population (add growth / remove shrink, consistent ids) -> synHH/synPer.
         if incremental:
-            settings_popsim = os.path.join(scenario_dir, "settings_PopSim.txt").replace("\\", "/")
+            settings_popsim = os.path.join(popsyn_dir, "settings_PopSim.txt").replace("\\", "/")
             gq_flag = "T" if self.checkBox_GQ.isChecked() else "F"
             try:
                 with open(settings_popsim, "w") as f:
@@ -444,7 +464,7 @@ class PopSynDialog(QDialog, Ui_Dialog_PopSyn):
                     f.write(f"refSynHH_path = {ref_synhh}\n")
                     f.write(f"refSynPer_path = {ref_synper}\n")
                 r = settings.run_app([popsimprep_exe, "append-incremental", settings_popsim],
-                                     log_path=os.path.join(scenario_dir, "PopSyn_append.log"), console=True)
+                                     log_path=os.path.join(popsyn_dir, "PopSyn_append.log"), console=True)
                 if r.returncode != 0 or not os.path.exists(synHH):
                     QMessageBox.critical(self, "Error", "Incremental append (popsimprep) failed.")
                     return False

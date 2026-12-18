@@ -8,6 +8,13 @@ comes from this synthetic population.
 **Standard run:** land-use data (households + population with sub-category
 controls) → **synthesized households** and **synthesized persons**.
 
+**Outputs:** everything PopSyn writes goes to the **Output subfolder** inside
+the Scenario Directory: `<Scenario Directory>/PopSyn` unless you type another
+name or leave it blank (the Scenario Directory itself). That includes **Syn_households.csv**, **Syn_Persons.csv**, the PopSim
+HH_/GQ_ files, the control land use and the PopSyn logs. The folder is created
+on Save or Run. The output file fields take names only. The Scenario Directory
+itself is set only in Project Settings.
+
 ---
 
 ## How the balancing works (and what changed)

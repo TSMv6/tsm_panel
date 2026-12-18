@@ -8,6 +8,45 @@ DEFAULT_TSM_LOCATION = "C:/TSM_NextGen_v6"
 _PERSIST_KEYS = {"tsm_location", "hydra_segment_params"}
 _QS_PREFIX = "tsm_panel/"
 
+# Every model step writes into its own subfolder of the scenario directory
+# (Config key "subdir_<step>", user-editable in that step's dialog). Only
+# Project Settings changes the scenario directory itself.
+STEP_SUBDIRS = {
+    "network": "Network",
+    "skims": "Skims",
+    "popsyn": "PopSyn",
+    "sdt_res": "SDT_Res",
+    "sdt_vis": "SDT_Vis",
+    "ldt_res": "LDT_Res",
+    "ldt_vis": "LDT_Vis",
+    "agentplans": "agentPlans",
+    "hydra": "HyDRA",
+}
+
+
+def clean_subdir(text, scenario_dir=""):
+    """A step's output subfolder as a clean relative path ('Network',
+    'Network/alt2'), or raise ValueError. A full path INSIDE the scenario
+    directory is accepted and made relative; anything outside it or '..' is
+    refused. Blank (or the scenario directory itself) gives '' = write to the
+    scenario directory itself."""
+    t = (text or "").strip().replace("\\", "/").strip("/")
+    scen = (scenario_dir or "").replace("\\", "/").rstrip("/")
+    if scen and (t.lower() == scen.lower() or t.lower().startswith(scen.lower() + "/")):
+        t = t[len(scen):].strip("/")
+    if not t:
+        return ""
+    if ":" in t or t.startswith("//") or os.path.isabs(t):
+        raise ValueError("'%s' is not inside the scenario directory %s" % (text, scen or "(not set)"))
+    parts = [p for p in t.split("/") if p not in ("", ".")]
+    if not parts or ".." in parts:
+        raise ValueError("'%s' must be a folder name inside the scenario directory" % text)
+    bad = set('<>"|?*')
+    if any(c in bad for c in t):
+        raise ValueError("'%s' has characters a folder name cannot have" % text)
+    return "/".join(parts)
+
+
 class Config:
     _instance = None
     
@@ -82,6 +121,32 @@ class Config:
     def remove(self, key):
         if key in self.settings:
             del self.settings[key]
+
+    # -- per-step output subfolders ------------------------------------------
+    def step_subdir(self, step):
+        """The step's output subfolder name (relative to the scenario dir):
+        the default name (STEP_SUBDIRS) until the step's dialog saves one; ''
+        when the user left it blank = the scenario directory itself."""
+        default = STEP_SUBDIRS[step]
+        saved = self.get("subdir_" + step)
+        if saved is None:
+            return default
+        try:
+            return clean_subdir(saved, self.get("scenarioDir"))
+        except ValueError:
+            return default
+
+    def step_dir(self, step, subdir=None, create=False):
+        """<scenarioDir>/<subfolder> for a step ('' when no scenario dir is set).
+        subdir overrides the saved name (a dialog's unsaved edit)."""
+        scen = (self.get("scenarioDir") or "").replace("\\", "/").rstrip("/")
+        if not scen:
+            return ""
+        sub = clean_subdir(subdir, scen) if subdir is not None else self.step_subdir(step)
+        d = (scen + "/" + sub) if sub else scen   # '' = the scenario directory itself
+        if create:
+            os.makedirs(d, exist_ok=True)
+        return d
 
     def get_all(self):
         return self.settings.copy()

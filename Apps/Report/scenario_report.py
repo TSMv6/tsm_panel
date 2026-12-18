@@ -811,6 +811,10 @@ def build(run_dir, out_dir=None, title=None, min_mainline=5000, demand_dir=None,
     conv = convergence(run_dir)
     # demand outputs live in the run dir, a given demand dir, or the parent scenario dir
     demand_paths = [p for p in (demand_dir, run_dir, os.path.dirname(run_dir)) if p]
+    # Model steps write to output subfolders of the scenario directory (default
+    # names); older runs wrote to the scenario folder itself, searched first.
+    demand_paths += [os.path.join(p, sub) for p in list(demand_paths)
+                     for sub in ("PopSyn", "Skims", "SDT_Res", "SDT_Vis", "LDT_Res", "LDT_Vis", "agentPlans")]
     tlist = triplist_summary(demand_paths, out_dir)
 
     sections = []

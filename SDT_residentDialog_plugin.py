@@ -3,6 +3,7 @@ from qgis.PyQt.QtWidgets import QDialog, QFileDialog, QMessageBox
 from qgis.core import QgsProject
 from qgis.PyQt import uic  # For loading .ui dynamically
 from .tsm_settings import Config
+from .step_output import StepOutput
 from .sdt_runner import (run_sdt_models, default_shadow_price_file, default_checkpoint_file,
                          checkpoint_info, SDT_STAGE_TITLES)
 
@@ -28,7 +29,6 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         self.browse_SynHH.clicked.connect(lambda: self.select_file(self.lineEdit_SynHH, "open"))
         self.browse_SynPer.clicked.connect(lambda: self.select_file(self.lineEdit_SynPer, "open"))
         self.browse_Skim.clicked.connect(lambda: self.select_file(self.lineEdit_Skim, "open"))
-        self.browse_SDTOut.clicked.connect(lambda: self.select_directory(self.lineEdit_OutDir))
         self.browse_ShadowPrice.clicked.connect(lambda: self.select_file(self.lineEdit_ShadowPrice, "open"))
         self.cb_generateShadowPrices.toggled.connect(self.toggle_shadow_price_file)
 
@@ -62,8 +62,12 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
             self.lineEdit_Skim.setText(settings.get("skim_file"))
         if settings.get("telework_share"):
             self.comboBox_TeleworkShare.setCurrentText(settings.get("telework_share"))
-        if settings.get("scenarioDir"):
-            self.lineEdit_OutDir.setText(settings.get("scenarioDir"))
+        # Outputs go to <Scenario Directory>/<Output subfolder> (default SDT_Res).
+        # The scenario directory itself is set only in Project Settings (never
+        # written here). Visitor outputs (when Visitor is ticked) go to the
+        # SDT Visitor subfolder (default SDT_Vis).
+        self.out = StepOutput(self, "sdt_res", self.lineEdit_OutputSubdir, self.label_OutputPath,
+                              self.browse_Outdir)
         # Shadow prices: generate (calibrate, write to the scenario folder) or
         # read a fixed file, by default from {tsm_location}/Inputs/shadowPrices.
         sp_gen = settings.get("sdt_shadow_pricing")
@@ -88,10 +92,40 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         except (TypeError, ValueError):
             start = 1
         self.comboBox_StartStage.setCurrentIndex(max(0, min(start, len(SDT_STAGE_TITLES)) - 1))
-        self.lineEdit_Checkpoint.setText(settings.get("sdt_checkpoint_file")
-                                         or default_checkpoint_file(self.lineEdit_OutDir.text()))
+        self.lineEdit_Checkpoint.setText(self._initial_checkpoint(settings.get("sdt_checkpoint_file")))
+        # A default checkpoint path follows the output subfolder; one the user
+        # picked elsewhere stays put.
+        self._ck_default = self._default_checkpoint()
+        self.lineEdit_OutputSubdir.textChanged.connect(lambda _t: self._follow_checkpoint())
         self.toggle_stage_controls()
         self.refresh_checkpoint_info()
+
+    def _default_checkpoint(self):
+        try:
+            return default_checkpoint_file(self.out.out_dir())
+        except ValueError:
+            return ""
+
+    def _initial_checkpoint(self, saved):
+        """Saved checkpoint path, except the old default in the scenario folder
+        itself moves to the output subfolder (unless only the old file exists,
+        so a resume still finds it)."""
+        new = self._default_checkpoint()
+        if not saved:
+            return new
+        scen = (Config().get("scenarioDir") or "").strip()
+        legacy = default_checkpoint_file(scen)
+        if scen and os.path.normcase(os.path.abspath(saved)) == os.path.normcase(os.path.abspath(legacy)):
+            if os.path.isfile(new) or not os.path.isfile(legacy):
+                return new
+        return saved
+
+    def _follow_checkpoint(self):
+        new = self._default_checkpoint()
+        if self.lineEdit_Checkpoint.text().strip() in ("", self._ck_default) and new:
+            self.lineEdit_Checkpoint.setText(new)
+            self.refresh_checkpoint_info()
+        self._ck_default = new
 
     def _load_help_doc(self, md_path):
         try:
@@ -126,7 +160,7 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         self.toggle_shadow_price_file()
 
     def select_checkpoint_file(self):
-        start_dir = os.path.dirname(self.lineEdit_Checkpoint.text()) or self.lineEdit_OutDir.text()
+        start_dir = os.path.dirname(self.lineEdit_Checkpoint.text()) or os.path.dirname(self._default_checkpoint())
         path, _ = QFileDialog.getSaveFileName(
             self, "Checkpoint file (saved to and read from)", start_dir,
             "DuckDB (*.duckdb);; All Files (*)",
@@ -160,8 +194,11 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         }
 
     def _sync_config(self):
-        """Push the dialog fields into the Config store (no UI feedback)."""
+        """Push the dialog fields into the Config store (no UI feedback).
+        False (after a warning) when the output subfolder is not valid."""
         settings = Config()
+        if not self.out.commit():
+            return False
         layer = self.comboBox_Landuse.currentData()
         if layer:
             settings.set("landuse_layer", layer.name())
@@ -172,16 +209,16 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
         settings.set("telework_share", self.comboBox_TeleworkShare.currentText())
         settings.set("sdt_shadow_pricing", self.cb_generateShadowPrices.isChecked())
         settings.set("sdt_shadow_price_file", self.lineEdit_ShadowPrice.text().strip())
-        if self.lineEdit_OutDir.text():
-            settings.set("scenarioDir", self.lineEdit_OutDir.text())
         # Persist the model-selection checkboxes and the resident stage settings.
         for key, cb in getattr(self, "_cb_settings", {}).items():
             settings.set(key, cb.isChecked())
         settings.set("sdt_start_stage", self._start_stage())
         settings.set("sdt_checkpoint_file", self.lineEdit_Checkpoint.text().strip())
+        return True
 
     def update_settings(self):
-        self._sync_config()
+        if not self._sync_config():
+            return
         Config().check_and_save_to_file("scenario_settings_file")
         QMessageBox.information(self, "Settings Updated", "Project Specific settings have been updated.")
 
@@ -197,9 +234,6 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
             return False
         if not self.lineEdit_Skim.text():
             QMessageBox.critical(self, "Error", "Please select a skim file.")
-            return False
-        if not self.lineEdit_OutDir.text():
-            QMessageBox.critical(self, "Error", "Please select an output directory.")
             return False
         if not (self.cb_runResident.isChecked() or self.cb_runVisitor.isChecked()):
             QMessageBox.critical(self, "Error", "Select at least one model to run (Resident and/or Visitor).")
@@ -223,7 +257,8 @@ class SDTResidentModel(QDialog, Ui_Dialog_SDTRes):
                                      f"required.\nFile not found: {sp_file or '(none)'}")
                 return False
 
-        self._sync_config()
+        if not self._sync_config():
+            return False
         ok, msg = run_sdt_models(self._model_flags())
         self.refresh_checkpoint_info()
         if not ok:

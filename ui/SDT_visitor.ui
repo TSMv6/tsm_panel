@@ -66,21 +66,41 @@
            <item>
             <widget class="QLabel" name="label_6">
              <property name="text">
-              <string>Output Directory</string>
+              <string>Output subfolder</string>
              </property>
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEdit_OutDir"/>
+            <widget class="QLineEdit" name="lineEdit_OutputSubdir">
+             <property name="placeholderText">
+              <string>(blank = Scenario Directory)</string>
+             </property>
+            </widget>
            </item>
            <item>
-            <widget class="QPushButton" name="browse_SDTVisOut">
+            <widget class="QPushButton" name="browse_Outdir">
              <property name="text">
               <string>...</string>
              </property>
             </widget>
            </item>
           </layout>
+         </item>
+         <item>
+          <widget class="QLabel" name="label_OutputPath">
+           <property name="styleSheet">
+            <string notr="true">color: gray;</string>
+           </property>
+           <property name="text">
+            <string>Writes to:</string>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+           <property name="textInteractionFlags">
+            <set>Qt::LinksAccessibleByMouse|Qt::TextSelectableByMouse</set>
+           </property>
+          </widget>
          </item>
          <item>
           <layout class="QHBoxLayout" name="horizontalLayout_models">

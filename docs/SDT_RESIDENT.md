@@ -62,10 +62,25 @@ simulated workers and students in each zone match the zone's jobs and enrollment
 
 ---
 
+## Outputs (a subfolder of the scenario directory)
+
+Resident outputs go to the **Output subfolder** inside the Scenario Directory:
+`<Scenario Directory>/SDT_Res` unless you type another name or leave it blank (the Scenario Directory itself). They include the
+`sdt_resident_*_<iteration>.csv` files, `shadowPrices`, the checkpoint, the
+generated `SDT_resident_model.toml`, `tsm_landuse.csv` and the SDT logs. The
+folder is created on Save or Run, and the gray line under the field shows the
+full path. When **Visitor** is also ticked, the visitor outputs
+(`sdt_visitor_*`) go to the SDT Visitor subfolder (default `SDT_Vis`) in the
+same run, so the skims are still read only once. The Scenario Directory itself
+is set only in Project Settings. agentPlans and LDT Resident look for the SDT
+outputs in these subfolders.
+
+---
+
 ## Starting from a later stage (checkpoint)
 
 Every stage saves its results to the **checkpoint file** (default
-`sdt_resident_checkpoint.duckdb` in the scenario folder; any path can be chosen,
+`sdt_resident_checkpoint.duckdb` in the output subfolder; any path can be chosen,
 and the same file is both written and read). **Start from** picks the first stage
 to run; the run always continues to the end, and the stages before it are read
 from the checkpoint instead of being re-run.

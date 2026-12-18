@@ -1,9 +1,15 @@
 """Shared SDT run logic for the resident and visitor dialogs.
 
-The SDT engine is a single exe (`sdt-run.exe --config <scenario>/SDT_resident_model.toml`); resident and
+The SDT engine is a single exe (`sdt-run.exe --config <SDT_Res>/SDT_resident_model.toml`); resident and
 visitor are toggled via the [models] flags. Either dialog can request a resident
 run, a visitor run, or both — when both are requested a single process runs them
 so the skims are read only once (the expensive step).
+
+Outputs: resident results go to <Scenario Directory>/<SDT_Res subfolder> and
+visitor results to <Scenario Directory>/<SDT_Vis subfolder> (Config
+subdir_sdt_res / subdir_sdt_vis, set in the SDT dialogs; the engine's
+visitor_output_dir keeps them apart within one run). The scenario directory is
+never written here.
 
 Land-use prep (26k -> 8.7k + derived columns) is converter #8, kept as the 1:1 R
 step for now; it produces tsm_landuse.csv that the model reads as taz_data.
@@ -32,9 +38,9 @@ SDT_STAGE_NAMES = ["locations", "mobility", "tours", "stops_trips"]
 CHECKPOINT_FILE_NAME = "sdt_resident_checkpoint.duckdb"
 
 
-def default_checkpoint_file(scenario_dir):
-    """Default checkpoint: <scenario>/sdt_resident_checkpoint.duckdb."""
-    return _fwd(os.path.join(scenario_dir, CHECKPOINT_FILE_NAME)) if scenario_dir else ""
+def default_checkpoint_file(out_dir):
+    """Default checkpoint: <SDT_Res output folder>/sdt_resident_checkpoint.duckdb."""
+    return _fwd(os.path.join(out_dir, CHECKPOINT_FILE_NAME)) if out_dir else ""
 
 
 def checkpoint_info(path):
@@ -86,8 +92,18 @@ def run_sdt_models(flags):
     if not tsm_location:
         return False, "No TSM location set (General Configuration)."
 
+    # Resident and visitor output subfolders (created if missing). The run's
+    # shared files (control file, logs, land use) go to the resident folder,
+    # or the visitor folder for a visitor-only run.
+    try:
+        res_dir = settings.step_dir("sdt_res", create=run_resident)
+        vis_dir = settings.step_dir("sdt_vis", create=run_visitor)
+    except (ValueError, OSError) as e:
+        return False, f"SDT output subfolder: {e}"
+    run_dir = res_dir if run_resident else vis_dir
+
     # One live-tail window for the whole SDT run (no per-step black windows).
-    begin_run_console(os.path.join(scenario_dir, "SDT.log"), "SDT - run log")
+    begin_run_console(os.path.join(run_dir, "SDT.log"), "SDT - run log")
 
     landuse_layer_path = settings.get("landuse_layer_path")
     skim_file = settings.get("skim_file")
@@ -99,7 +115,7 @@ def run_sdt_models(flags):
     # ---- 1) Land-use prep (#8) -> tsm_landuse.csv -------------------------
     # se_aggregate.exe replaces SDT_resident_LUPrep.R (args: gpkg, out, default).
     se_exe = settings.app_exe("utilities/se_aggregate.exe")
-    tsm_landuse = os.path.join(scenario_dir, "tsm_landuse.csv")
+    tsm_landuse = os.path.join(run_dir, "tsm_landuse.csv")
     # Default land-use table is a MODEL input ({tsm_location}/Inputs/landuse), not a plugin asset.
     tsm_landuse_default = os.path.join(tsm_location, "Inputs", "landuse",
                                        "tsm_landuse_default.csv").replace("\\", "/")
@@ -107,13 +123,13 @@ def run_sdt_models(flags):
         return False, f"Land-use prep utility not found: {se_exe}"
     try:
         r = settings.run_app([se_exe, landuse_layer_path, tsm_landuse, tsm_landuse_default],
-                             log_path=os.path.join(scenario_dir, "SDT_landuse.log"), console=True)
+                             log_path=os.path.join(run_dir, "SDT_landuse.log"), console=True)
         if r.returncode != 0 or not os.path.exists(tsm_landuse):
             return False, "Land-use prep (26k -> 8.7k) failed."
     except Exception as e:
         return False, f"Land-use prep failed: {e}"
 
-    # ---- 2) Generate <scenario>/SDT_resident_model.toml from the template
+    # ---- 2) Generate <run_dir>/SDT_resident_model.toml from the template
     syn_hh = settings.get("synHH_file") or os.path.join(scenario_dir, "Combined", "synthetic_households.csv")
     syn_per = settings.get("synPer_file") or os.path.join(scenario_dir, "Combined", "synthetic_persons.csv")
     telework = settings.get("telework_share") or "15%"
@@ -123,7 +139,7 @@ def run_sdt_models(flags):
 
     # Shadow prices are SCENARIO STATE, not a plugin asset: each scenario
     # converges its own. Prefer the scenario's own file (written to
-    # scenario_dir by the previous run) and fall back to the shipped TSMv4 seed
+    # the SDT_Res folder by the previous run) and fall back to the shipped TSMv4 seed
     # only to bootstrap a scenario that has never run shadow pricing -- so
     # scenarios never inherit each other's prices via the plugin config.
     # The engine writes and reads the same CSV layout
@@ -136,14 +152,16 @@ def run_sdt_models(flags):
     sp_generate = settings.get("sdt_shadow_pricing")
     sp_generate = True if sp_generate is None else bool(sp_generate)
     if sp_generate:
-        sp_scenario = os.path.join(scenario_dir, "shadowPrices")
         sp_seed = os.path.join(plugin_dir, "config", "sdt_parameters",
                                "shadowPrices_TSMv4_3.csv")
-        shadow_input = sp_scenario if os.path.exists(sp_scenario) else sp_seed
+        # Older runs wrote shadowPrices to the scenario folder itself.
+        shadow_input = next((f for f in (os.path.join(res_dir, "shadowPrices"),
+                                         os.path.join(scenario_dir, "shadowPrices"))
+                             if os.path.exists(f)), sp_seed)
         print("SDT shadow prices: generated (start from %s)" % shadow_input)
     # Resident stage + checkpoint (stages before start_stage are read from it).
     start_stage = int(flags.get("start_stage") or 1)
-    checkpoint_file = settings.get("sdt_checkpoint_file") or default_checkpoint_file(scenario_dir)
+    checkpoint_file = settings.get("sdt_checkpoint_file") or default_checkpoint_file(res_dir)
     if run_resident and start_stage > 1 and not os.path.isfile(checkpoint_file):
         return False, (f"Starting from stage {start_stage} needs the checkpoint file, "
                        f"which does not exist:\n{checkpoint_file}")
@@ -164,7 +182,8 @@ def run_sdt_models(flags):
         "{syn_hh}": _fwd(syn_hh),
         "{syn_per}": _fwd(syn_per),
         "{tsm_landuse}": _fwd(tsm_landuse),
-        "{output_dir}": _fwd(scenario_dir).rstrip("/"),
+        "{output_dir}": _fwd(run_dir).rstrip("/"),
+        "{visitor_output_dir}": _fwd(vis_dir).rstrip("/"),
         "{shadow_input}": _fwd(shadow_input),
         "{sp_enabled}": "true" if sp_generate else "false",
         "{checkpoint_file}": _fwd(checkpoint_file),
@@ -186,17 +205,17 @@ def run_sdt_models(flags):
     }
 
     # The generated run config is SCENARIO-specific, so it is written to the
-    # scenario directory (SDT_resident_model.toml), never into the plugin. The
+    # run's output folder (SDT_resident_model.toml), never into the plugin. The
     # coefficient/parameter dirs it references stay in the plugin and resolve
     # against project_dir (absolute), not against this file's location.
     template = os.path.join(plugin_dir, "templates", "sdt_model_template.toml")
-    model_toml = os.path.join(scenario_dir, "SDT_resident_model.toml")
+    model_toml = os.path.join(run_dir, "SDT_resident_model.toml")
     try:
         with open(template, "r", encoding="utf-8") as f:
             text = f.read()
         for k, v in repl.items():
             text = text.replace(k, v)
-        os.makedirs(scenario_dir, exist_ok=True)
+        os.makedirs(run_dir, exist_ok=True)
         with open(model_toml, "w", encoding="utf-8") as f:
             f.write(text)
         print(f"Wrote SDT config: {model_toml}")
@@ -213,7 +232,7 @@ def run_sdt_models(flags):
     #   resident only -> SDT_resident.log,  visitor only -> SDT_visitor.log,
     #   both          -> SDT_resident_visitor.log
     which = "_".join(m for m, on in (("resident", run_resident), ("visitor", run_visitor)) if on) or "sdt"
-    sdt_log = os.path.join(scenario_dir, f"SDT_{which}.log")
+    sdt_log = os.path.join(run_dir, f"SDT_{which}.log")
     label = f"SDT {which.replace('_', '+')} model"
     ok, _title, msg = run_gated_model_result([sdt_exe, "--config", model_toml], label,
                                              log_path=sdt_log, console=True)
@@ -221,4 +240,6 @@ def run_sdt_models(flags):
         return False, msg
 
     which = " + ".join([m for m, on in (("Resident", run_resident), ("Visitor", run_visitor)) if on])
-    return True, f"SDT model completed ({which})."
+    where = "\n".join(f"{m} outputs: {d}" for m, d, on in (("Resident", res_dir, run_resident),
+                                                            ("Visitor", vis_dir, run_visitor)) if on)
+    return True, f"SDT model completed ({which}).\n\n{where}"

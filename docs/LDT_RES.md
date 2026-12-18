@@ -79,17 +79,27 @@ on the highway and toll network.
 
 ## Configuration file
 
-On **Run**, the dialog writes the LDT control file `<scenario>/LDT_resident.txt`
+Every file the LDT resident run writes goes to the **Output subfolder** inside
+the Scenario Directory: `<Scenario Directory>/LDT_Res` unless you type another
+name or leave it blank (the Scenario Directory itself) (`<out>` below). That covers `LDT_Landuse.dat`, `LDT_FL_Syn_hh.dat`, the
+control file, `LDT_resident.log` and the model outputs (`FL_LD_tour_out.csv`,
+`FL_LD_household.csv`, the `LD_*` trip matrices). The folder is created on Save
+or Run, and the gray line under the field shows the full path. agentPlans reads
+`FL_LD_tour_out.csv` from it. The Scenario Directory itself is set only in
+Project Settings. The SDT Auto-Own HH field defaults to the SDT Resident output
+(`SDT_Res/sdt_resident_households_1.csv`).
+
+On **Run**, the dialog writes the LDT control file `<out>/LDT_resident.txt`
 (same `KEY value` format as `LDT_FL_config.txt`). The fields you set are written in:
 
 | GUI field | Control key |
 |---|---|
 | Input Directory | LDT input folder: `os_landuse_<year>.gpkg` (out-of-state landuse) and `ldt_fl_zone_attributes.csv` (fixed FL zone area/centroid), used to build `LDT_Landuse.dat` |
 | Road / Rail / Air LOS (OMX) | `RoadLOSFileName` / `RailLOSFileName` / `AirLOSFileName` — full paths, read in place (not copied) |
-| Land-use (FL) | `ZoneLandUseFileName` = `<scenario>/LDT_Landuse.dat`, built by `ldtprep landuse` from this layer (FL) + the OS GeoPackage |
+| Land-use (FL) | `ZoneLandUseFileName` = `<out>/LDT_Landuse.dat`, built by `ldtprep landuse` from this layer (FL) + the OS GeoPackage |
 | Syn HH (FL) | `HouseholdFileName` |
 | Num of HHs | `numberOfHouseholds` |
-| Output Dir | `OutputDirectoryName` |
+| Output subfolder | `OutputDirectoryName` (and `InputDirectoryName`) |
 
 Coefficients/constants come from `config/ldt_coefficients`
 (`CoefficientDirectoryName`); the AL/GA border states are set by `FLBorderState_1`

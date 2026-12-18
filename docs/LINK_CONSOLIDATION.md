@@ -100,6 +100,25 @@ ZONE_ID`); the dialog shows the ids the last run used.
 
 ---
 
+## Outputs (a subfolder of the scenario directory)
+
+Every link consolidation output goes into one folder inside the **Scenario
+Directory**: the TSM / MSR Link and Node GeoPackages, the GMNS package,
+`netprep_checks.csv`, `msr_externals.csv`, the log and
+`link_consolidation_settings.txt`.
+
+- **Output subfolder** names that folder. It defaults to `Network`, so the outputs
+  land in `<Scenario Directory>/Network`. Leave it blank to write to the Scenario
+  Directory itself. The folder is created if it doesn't exist.
+  **Browse** picks or creates a folder inside the Scenario Directory. A folder
+  outside it is refused.
+- The **file fields** hold file names only, such as `TSM_Link.gpkg`. They are always
+  written into the output subfolder.
+- Changing the subfolder never changes the Scenario Directory. Only **Project
+  Settings** changes it, and when it does, the subfolder moves with it.
+
+---
+
 ## Centroid connectors
 
 Connectors are synthesized as `FTYPE 51` links and carry fixed attributes rather

@@ -6,6 +6,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.core import QgsProject, QgsVectorLayer
 from qgis.PyQt import uic  # For loading .ui dynamically
 from .tsm_settings import Config
+from .step_output import StepOutput, name_only
 from .model_run import begin_run_console, closes_run_console, end_run_console
 from . import msr_run
 # from .helper_functions import HelperFun
@@ -38,6 +39,7 @@ EXT_DEFAULTS = {"I-75": ("48054", "1.0%"),
 # three interstate rows would be written and the other ~57 stations would silently
 # lose their calibration.
 EXT_MASTER_REL = "Inputs/external_counts/ldt_external_targets.csv"
+HOURLY_TABLE = "ELTOD_tt_HourClock.csv"   # hourly ELToD OD table (default name)
 
 
 class ConvertTripListtoTable(QDialog, Ui_Dialog_Triptable):
@@ -61,7 +63,6 @@ class ConvertTripListtoTable(QDialog, Ui_Dialog_Triptable):
         uic.loadUi(ui_file, self)
  
         # Connect the buttons to the functions
-        self.browse_TripTable.clicked.connect(lambda: self.select_file(self.lineEdit_triptable, "save"))
 
         self.pushButton_RunTT.clicked.connect(lambda: self.run_trip_table(show_message=True))
         self.pushButton_ELToDTable.clicked.connect(self.run_eltod_table)
@@ -93,8 +94,6 @@ class ConvertTripListtoTable(QDialog, Ui_Dialog_Triptable):
         #     self.checkBox_LDTIcrement.setChecked(settings.get("ldtIncremental"))
         # if settings.get("FLOS"):
         #     self.checkBox_FLOS.setChecked(settings.get("FLOS"))
-        if settings.get("triptable_file"):
-            self.lineEdit_triptable.setText(settings.get("triptable_file"))
 
         # Right-side help panel + editable per-file input list.
         self._input_edits = {}   # key -> QLineEdit
@@ -106,12 +105,25 @@ class ConvertTripListtoTable(QDialog, Ui_Dialog_Triptable):
         # Outputs tab. MSR is not chosen here: Project Settings > Model
         # Resolution decides it, and an MSR run always disaggregates the trip
         # list to the region's RPM zones for HyDRA.
+        # Outputs go to <Scenario Directory>/<Output subfolder> (default
+        # agentPlans): the trip list(s), the hourly table, the control file,
+        # the logs and ldt_external_targets.csv. The file fields hold names only.
+        # The scenario directory itself is set only in Project Settings.
         self._auto_trip = self._default_trip_out()
-        self.lineEdit_TripListOut.setText(settings.get("triplist_file") or self._auto_trip)
+        self._auto_msr = self._default_msr_out(self._auto_trip)
+        tl = "Trip list (*.csv.gz *.csv);; All Files (*)"
+        self.out = StepOutput(self, "agentplans", self.lineEdit_OutputSubdir, self.label_OutputPath,
+                              self.browse_Outdir,
+                              [(self.lineEdit_TripListOut, "triplist_file", self._auto_trip, tl),
+                               (self.lineEdit_MSRTripOut, "msr_triplist_file", self._auto_msr, tl),
+                               (self.lineEdit_triptable, "triptable_file", HOURLY_TABLE,
+                                "CSV (*.csv);; All Files (*)")])
+        self.out.apply_defaults()
         self._auto_msr = self._default_msr_out(self.lineEdit_TripListOut.text())
-        self.lineEdit_MSRTripOut.setText(settings.get("msr_triplist_file") or self._auto_msr)
-        self.browse_TripListOut.clicked.connect(lambda: self._browse_out(self.lineEdit_TripListOut))
-        self.browse_MSRTripOut.clicked.connect(lambda: self._browse_out(self.lineEdit_MSRTripOut))
+        self._set_default(self.lineEdit_MSRTripOut, self._auto_msr)
+        self.browse_TripListOut.clicked.connect(lambda: self.out.select_file(self.lineEdit_TripListOut))
+        self.browse_MSRTripOut.clicked.connect(lambda: self.out.select_file(self.lineEdit_MSRTripOut))
+        self.browse_TripTable.clicked.connect(lambda: self.out.select_file(self.lineEdit_triptable))
         self.comboBox_Resolution.currentTextChanged.connect(lambda _t: self._follow_defaults())
         self.lineEdit_TripListOut.textChanged.connect(lambda _t: self._follow_msr_default())
         self.checkBox_SDTResHourly.setChecked(
@@ -120,6 +132,8 @@ class ConvertTripListtoTable(QDialog, Ui_Dialog_Triptable):
 
         # External-station calibration (moved here from the LDT Visitor dialog).
         self._build_ext_calibration()
+        # The targets-file preview follows the output subfolder.
+        self.lineEdit_OutputSubdir.textChanged.connect(lambda _t: self._sync_ext_enabled())
 
         # A QTabWidget reserves the height of its TALLEST page, so the short
         # tabs (MSR, ELToD) sat in a frame sized for External stations with a
@@ -140,37 +154,36 @@ class ConvertTripListtoTable(QDialog, Ui_Dialog_Triptable):
     # Outputs / MSR (from Project Settings > Model Resolution)
     # ------------------------------------------------------------------
     def _default_trip_out(self):
-        scen = self._scen_dir()
+        """Default trip list FILE NAME (it is written to the output subfolder)."""
         res = self.comboBox_Resolution.currentText() or "30"
-        return f"{scen}/tripList_{res}min.csv.gz" if scen else ""
+        return f"tripList_{res}min.csv.gz"
 
     @staticmethod
     def _default_msr_out(trip_out):
-        t = (trip_out or "").replace("\\", "/")
+        t = name_only(trip_out)
         if not t:
             return ""
         base = t[:-len(".csv.gz")] if t.endswith(".csv.gz") else os.path.splitext(t)[0]
         return base + "_msr.csv.gz"
 
+    def _set_default(self, edit, default):
+        """Record a file field's current default name (used when it is blank)."""
+        self.out.files = [(e, k, default if e is edit else d, f) for e, k, d, f in self.out.files]
+
     def _follow_defaults(self):
         """Keep untouched default names in step with the resolution."""
         new = self._default_trip_out()
-        if self.lineEdit_TripListOut.text().strip() in ("", self._auto_trip):
+        if name_only(self.lineEdit_TripListOut.text()) in ("", self._auto_trip):
             self.lineEdit_TripListOut.setText(new)
         self._auto_trip = new
+        self._set_default(self.lineEdit_TripListOut, new)
 
     def _follow_msr_default(self):
-        new = self._default_msr_out(self.lineEdit_TripListOut.text())
-        if self.lineEdit_MSRTripOut.text().strip() in ("", self._auto_msr):
+        new = self._default_msr_out(self.lineEdit_TripListOut.text() or self._auto_trip)
+        if name_only(self.lineEdit_MSRTripOut.text()) in ("", self._auto_msr):
             self.lineEdit_MSRTripOut.setText(new)
         self._auto_msr = new
-
-    def _browse_out(self, edit):
-        start = edit.text().strip()
-        path, _ = QFileDialog.getSaveFileName(self, "Output file", start,
-                                              "Trip list (*.csv.gz *.csv);; All Files (*)")
-        if path:
-            edit.setText(path.replace("\\", "/"))
+        self._set_default(self.lineEdit_MSRTripOut, new)
 
     @staticmethod
     def _msr_inputs():
@@ -294,12 +307,17 @@ class ConvertTripListtoTable(QDialog, Ui_Dialog_Triptable):
     def _ext_target_path(self, scen=None):
         """Where this run's targets file goes.
 
-        The run passes the SAME scenarioDir that goes into the control file's
+        The run passes the SAME output folder that goes into the control file's
         ldt_external_targets key, so the file is always written where the engine
-        is told to look for it. The UI preview (scen=None) falls back to the
-        dialog's own field, which is what Save will store.
+        is told to look for it. The UI preview (scen=None) uses the output
+        subfolder on screen.
         """
-        scen = (scen if scen is not None else self._scen_dir()).strip().replace("\\", "/")
+        if scen is None:
+            try:
+                scen = self.out.out_dir()
+            except (AttributeError, ValueError):
+                scen = ""
+        scen = scen.strip().replace("\\", "/")
         return (scen.rstrip("/") + "/ldt_external_targets.csv") if scen else ""
 
     def _sync_ext_enabled(self):
@@ -496,18 +514,29 @@ class ConvertTripListtoTable(QDialog, Ui_Dialog_Triptable):
         loop = self.comboBox_Feedback.currentText() or "1"
         syn_hh = (Config().get("synHH_file") or "").replace("\\", "/")
 
-        def sc(rel):
-            return (scen + "/" + rel) if scen else ""
-
         return [
-            # SDT trip outputs are fixed by the SDT TOML: sdt_resident_trips_<loop>.csv,
-            # sdt_visitor_trips_<loop>.csv (in the scenario dir).
-            ("sdt_res_trips", "SDT resident trips",       sc(f"sdt_resident_trips_{loop}.csv")),
-            ("sdt_vis_trips", "SDT visitor trips",        sc(f"sdt_visitor_trips_{loop}.csv")),
-            ("fl_ldt_tours",  "FL LDT tours",             sc("FL_LD_tour_out.csv")),
-            ("os_ldt_tours",  "OS LDT tours",             sc("OS_LD_tour_out.csv")),
+            # SDT trip outputs are fixed by the SDT TOML: sdt_resident_trips_<loop>.csv
+            # in the SDT_Res output subfolder, sdt_visitor_trips_<loop>.csv in SDT_Vis.
+            ("sdt_res_trips", "SDT resident trips",
+             self._step_file("sdt_res", f"sdt_resident_trips_{loop}.csv")),
+            ("sdt_vis_trips", "SDT visitor trips",
+             self._step_file("sdt_vis", f"sdt_visitor_trips_{loop}.csv")),
+            ("fl_ldt_tours",  "FL LDT tours",
+             self._step_file("ldt_res", "FL_LD_tour_out.csv")),
+            ("os_ldt_tours",  "OS LDT tours",
+             self._step_file("ldt_vis", "OS_LD_tour_out.csv")),
             ("sdt_syn_hh",    "SDT synthetic households", syn_hh),
         ]
+
+    def _step_file(self, step, name):
+        """<step output subfolder>/name; a run made before output subfolders
+        (file only in the scenario folder itself) still resolves there."""
+        scen = self._scen_dir()
+        if not scen:
+            return ""
+        new = (Config().step_dir(step) + "/" + name).replace("\\", "/")
+        old = scen + "/" + name
+        return old if (not os.path.exists(new) and os.path.exists(old)) else new
 
     def _config_distributions(self):
         """Fixed distribution/lookup configs (not per-scenario inputs). Bundled
@@ -558,7 +587,12 @@ class ConvertTripListtoTable(QDialog, Ui_Dialog_Triptable):
             value = default
             if not use_defaults:
                 saved = settings.get(f"tt_input_{key}")
-                if saved:
+                # A saved path that is just the old scenario-root default of an
+                # SDT output is not a user override: use the computed default.
+                legacy = key in ("sdt_res_trips", "sdt_vis_trips", "fl_ldt_tours", "os_ldt_tours") and saved and \
+                    self._norm_dir(os.path.dirname(saved)) == self._norm_dir(self._scen_dir()) and \
+                    os.path.basename(saved).lower() == os.path.basename(default).lower()
+                if saved and not legacy:
                     value = saved
 
             mark = QLabel()
@@ -679,6 +713,12 @@ segment (<code>marketVot</code>).</li>
 </ul>
 
 <h4>6. Output</h4>
+<p>Everything this tool writes goes to the <b>Output subfolder</b> inside the Scenario
+Directory (<code>&lt;Scenario Directory&gt;/agentPlans</code> unless you type another name):
+the trip list(s), the hourly table, <code>ldt_external_targets.csv</code>, the control file and
+the logs. The file fields on the Outputs tab take names only. The folder is created on Save
+or Run; the Scenario Directory itself is set only in Project Settings. HyDRA reads the trip
+list from here.</p>
 <ul>
 <li><b><code>tripList_&lt;res&gt;min.csv.gz</code></b> &#8211; the agent trip list at the
 selected resolution (feeds HyDRA): <code>hh_id, person_id, tour_id, trip_id,
@@ -705,14 +745,16 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
 
     def update_settings(self):
         settings = Config()
-        # scenarioDir / scenarioYear belong to Project / Scenario Settings.
+        # scenarioDir / scenarioYear belong to Project / Scenario Settings. The
+        # output subfolder is validated + created and the full output paths
+        # (inside it) recorded.
+        self.out.apply_defaults()
+        if not self.out.commit():
+            return
         settings.set("feedback", self.comboBox_Feedback.currentText())
         settings.set("output_resolution", self.comboBox_Resolution.currentText())
         # settings.set("ldtIncremental", self.checkBox_LDTIcrement.isChecked())
         # settings.set("FLOS", self.checkBox_FLOS.isChecked())
-        settings.set("triptable_file", self.lineEdit_triptable.text())
-        settings.set("triplist_file", self.lineEdit_TripListOut.text().strip())
-        settings.set("msr_triplist_file", self.lineEdit_MSRTripOut.text().strip())
         settings.set("write_sdt_res_hourly", self.checkBox_SDTResHourly.isChecked())
         # External-station calibration: the flag, the basis and the station table,
         # so a reopened scenario shows what it will actually run.
@@ -756,11 +798,10 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
         finally:
             self._force_hourly = False
         if ok:
-            scen = (Config().get("scenarioDir") or "").replace("\\", "/")
             QMessageBox.information(
                 self, "ELToD trip table",
                 "ELToD (quasi-DTA) trip table built (hourly):\n"
-                f"{scen}/ELTOD_tt_HourClock.csv")
+                f"{self.out.out_file(self.lineEdit_triptable)}")
 
     def _run_msr(self, scenarioDir, trip_list_path):
         """MSR run (Project Settings > Model Resolution = MSR): disaggregate the
@@ -770,7 +811,7 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
         their RPM ids. No hourly OD table (ELToD does not run MSR). Returns the
         MSR trip list path, or None after telling the user."""
         _msr, zones, lu, ext, _s = self._msr_inputs()
-        out = self.lineEdit_MSRTripOut.text().strip() or self._default_msr_out(trip_list_path)
+        out = self.out.out_file(self.lineEdit_MSRTripOut)
         ok, msg = msr_run.run(scenarioDir, trip_list_path, zones, lu, export_sizeterms=False,
                               msr_out=out, hourly_out="", network_od=True,
                               externals=ext if ext and os.path.exists(ext) else None)
@@ -797,13 +838,19 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
         settings = Config()
         settings.set("output_resolution", self.comboBox_Resolution.currentText())
         modelDir = settings.tsm_root().replace("\\", "/")
-        scenarioDir = settings.get("scenarioDir").replace("\\", "/")
         year = settings.get("scenarioYear")
         feedback_loop = settings.get("feedback")
-        trip_table_out = settings.get("triptable_file")
         plugin_dir = settings.get("plugin_dir")
+        # Every agentPlans file goes to <Scenario Directory>/<Output subfolder>,
+        # created if missing; the run records the subfolder and output paths.
+        self.out.apply_defaults()
+        out_dir = self.out.commit()
+        if not out_dir:
+            return False
+        out_dir = out_dir.replace("\\", "/")
+        print(f"agentPlans outputs: {out_dir}")
         # One live-tail window for the whole Trip Table run (no per-step black windows).
-        begin_run_console(os.path.join(scenarioDir, "TripTable.log"), "Trip Table - run log")
+        begin_run_console(os.path.join(out_dir, "TripTable.log"), "Trip Table - run log")
 
         # agentPlans.exe (C++ port of 2_Create_LDT_TripTable + 3_get_ELTOD_TripTable)
         # is the only path; the legacy R scripts are retired. Ships in the plugin's
@@ -812,20 +859,22 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
         if not os.path.exists(agentplans_exe):
             QMessageBox.critical(self, "Error", f"agentPlans.exe not found: {agentplans_exe}")
             return False
-        return self._run_agentplans(settings, agentplans_exe, modelDir, scenarioDir,
+        return self._run_agentplans(settings, agentplans_exe, modelDir, out_dir,
                                      year, feedback_loop, plugin_dir, show_message)
 
-    def _run_agentplans(self, settings, agentplans_exe, modelDir, scenarioDir,
+    def _run_agentplans(self, settings, agentplans_exe, modelDir, out_dir,
                          year, feedback_loop, plugin_dir, show_message):
         """Generate a control file and run the agentPlans C++ trip-list pipeline.
 
         agentPlans replaces 2_Create_LDT_TripTable + 3_get_ELTOD_TripTable and
-        writes the HyDRA trip list scenario_dir/ELTOD_tt_List_hourly.csv.gz
+        writes the HyDRA trip list (tripList_<res>min.csv.gz) to out_dir, the
+        output subfolder
         (depart_time as HH:MM:SS) plus the ELToD OD table. Resolution of the
         output trip list is taken from the 'output_resolution' project setting
         (15 or 30 minutes; default 30)."""
         output_resolution = settings.get("output_resolution") or "30"
         inputs = self._resolved_inputs()  # the 6 per-scenario input paths
+        scenarioDir = self._scen_dir()
         scen_n = self._norm_dir(scenarioDir)
         for key in ("sdt_res_trips", "sdt_vis_trips", "fl_ldt_tours", "os_ldt_tours", "sdt_syn_hh"):
             p = (inputs.get(key) or "").replace("\\", "/")
@@ -833,7 +882,7 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
             print(f"agentPlans input {key}: {p}" +
                   ("   <-- WARNING: not in this scenario's folder" if outside else ""))
 
-        if not all([modelDir, scenarioDir, year, inputs.get("sdt_syn_hh")]):
+        if not all([modelDir, out_dir, year, inputs.get("sdt_syn_hh")]):
             QMessageBox.critical(self, "Error", "Missing required input for Trip List generation.")
             return False
 
@@ -842,24 +891,29 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
             QMessageBox.critical(self, "Error", f"agentPlans template not found: {template}")
             return False
 
-        # External-station targets: written HERE, into the same scenarioDir that
+        # External-station targets: written HERE, into the same out_dir that
         # goes into the control file below, so the engine can never be pointed at
         # a targets file nothing produced. Previously the LDT Visitor dialog wrote
         # it, so any scenario that did not re-run LDT Visitor got
         #   [eltod] external target scaling skipped (not found: .../ldt_external_targets.csv)
         # with apply_external_targets still true -- calibration silently off.
         ext_on = self.checkBox_extCalib.isChecked()
-        if not self._persist_external_targets(scenarioDir):
+        if not self._persist_external_targets(out_dir):
             QMessageBox.critical(
                 self, "External targets",
                 "External station calibration is ON but the targets file\n"
-                f"{self._ext_target_path(scenarioDir)}\ncould not be written.\n\n"
+                f"{self._ext_target_path(out_dir)}\ncould not be written.\n\n"
                 "Fix the scenario directory, or turn the calibration off, and run again.")
             return False
 
         # Output is the trip list at the selected resolution (no ELToD branding).
-        trip_out = (self.lineEdit_TripListOut.text().strip() or
-                    os.path.join(scenarioDir, f"tripList_{output_resolution}min.csv.gz")).replace("\\", "/")
+        trip_out = self.out.out_file(self.lineEdit_TripListOut)
+        hourly_out = self.out.out_file(self.lineEdit_triptable)
+        # border_zones_50mi.csv is a scenario input: the output subfolder if it
+        # was put there, else the scenario folder itself (where it always lived).
+        border = next((f for f in (f"{out_dir}/border_zones_50mi.csv",
+                                   f"{scenarioDir}/border_zones_50mi.csv") if os.path.exists(f)),
+                      f"{scenarioDir}/border_zones_50mi.csv")
         is_msr, zones, lu, _ext, _s = self._msr_inputs()
         if is_msr and not (zones and os.path.exists(zones) and lu and os.path.exists(lu)):
             QMessageBox.critical(self, "Error",
@@ -870,11 +924,13 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
 
         mapping = {
             "catalog_dir": modelDir,
-            "scenario_dir": scenarioDir,
+            "scenario_dir": out_dir,
             "year": year,
             "feedback_loop": feedback_loop,
             "output_resolution": output_resolution,
             "trip_table_out": trip_out,
+            "hourly_table_out": hourly_out,
+            "ldt_border_zones": border,
             # Hourly ELToD OD table: opt-in on the ELToD tab, or forced for a
             # single run by the "Build trip table (hourly)" button.
             "write_hourly_table":
@@ -887,7 +943,7 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
             # stored setting, so the flag and the file are always decided together
             # -- opt-in, so it never runs silently.
             "apply_external_targets": "true" if ext_on else "false",
-            "ldt_external_targets": os.path.join(scenarioDir, "ldt_external_targets.csv").replace("\\", "/"),
+            "ldt_external_targets": self._ext_target_path(out_dir),
             "external_base_year": settings.get("external_base_year") or "2024",
             "ext_station_i10": settings.get("ext_station_i10") or "11504",
             "ext_station_i75": settings.get("ext_station_i75") or "11548",
@@ -896,9 +952,9 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
         mapping.update(self._config_distributions())  # fixed configs (plugin/config/agentPlan)
         mapping.update(inputs)  # per-scenario inputs
 
-        # Generated per-run control -> scenario folder (with the run's outputs/logs),
-        # not {tsm_location}/config.
-        control_path = os.path.join(scenarioDir, "agentplans_settings.txt")
+        # Generated per-run control -> output subfolder (with the run's
+        # outputs/logs), not {tsm_location}/config.
+        control_path = os.path.join(out_dir, "agentplans_settings.txt")
         try:
             self._generate_control(template, control_path, mapping)
         except Exception as e:
@@ -907,7 +963,7 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
 
         try:
             result = Config().run_app([agentplans_exe, control_path],
-                                      log_path=os.path.join(scenarioDir, "agentPlans.log"), console=True)
+                                      log_path=os.path.join(out_dir, "agentPlans.log"), console=True)
         except Exception as e:
             print(f"Error running agentPlans: {e}")
             QMessageBox.critical(self, "Error", f"Error running agentPlans: {e}")
@@ -918,7 +974,7 @@ region's external stations to their RPM ids. O/D are then the MSR network's zone
             settings.set("triplist_file", trip_out)
             msr_out = None
             if is_msr:
-                msr_out = self._run_msr(scenarioDir, trip_out)
+                msr_out = self._run_msr(out_dir, trip_out)
                 if not msr_out:
                     return False
                 settings.set("msr_triplist_file", msr_out)

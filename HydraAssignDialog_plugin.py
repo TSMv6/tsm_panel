@@ -4,7 +4,8 @@ import subprocess
 from qgis.PyQt.QtWidgets import QDialog, QFileDialog, QMessageBox
 from qgis.core import QgsProject
 from qgis.PyQt import uic  # For loading .ui dynamically
-from .tsm_settings import Config
+from .tsm_settings import Config, clean_subdir
+from .step_output import StepOutput
 from .model_run import (run_gated_model, begin_run_console, end_run_console,
                         closes_run_console)
 
@@ -239,9 +240,18 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         self.populate_layer_combobox(self.comboBox_LinkLayer, "LineString")
         self.populate_layer_combobox(self.comboBox_NodeLayer, "Point")
 
-        # Default output location; the Output directory field (blank = scenario
-        # directory) overrides it at run time via _resolve_out_dir.
-        self._out_dir = (settings.get("scenarioDir") or "").replace("\\", "/")
+        # Outputs go to <Scenario Directory>/<Output subfolder> (default HyDRA).
+        # The scenario directory itself is set only in Project Settings (never
+        # written here). An older saved output directory INSIDE the scenario
+        # directory carries over as the subfolder name.
+        if settings.get("subdir_hydra") is None and (settings.get("hydra_out_dir") or "").strip():
+            try:
+                settings.set("subdir_hydra", clean_subdir(settings.get("hydra_out_dir"),
+                                                          settings.get("scenarioDir") or ""))
+            except ValueError:
+                pass        # outside the scenario directory: use the default
+        self.out = StepOutput(self, "hydra", self.lineEdit_OutputSubdir, self.label_OutputPath,
+                              self.browse_Outdir)
         # HyDRA's network is its own setting (hydra_*_layer_name), NOT the
         # shared link/node_layer_name Skimmy reads: an MSR scenario assigns on
         # the Link Consolidator's MSR network while skims stay on TSM. Default
@@ -252,7 +262,6 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
 
         # Connections
         self.browse_TripFile.clicked.connect(lambda: self.select_file(self.lineEdit_TripFile, "Trip list (*.csv.gz *.csv)"))
-        self.browse_OutDir.clicked.connect(self._browse_out_dir)
         self.browse_TollPolicy.clicked.connect(lambda: self.select_file(self.lineEdit_TollPolicy, "CSV (*.csv)"))
         self.browse_SegParams.clicked.connect(lambda: self.select_file(self.lineEdit_SegParams, "CSV (*.csv)"))
         self.browse_LaneSchedule.clicked.connect(lambda: self.select_file(self.lineEdit_LaneSchedule, "CSV (*.csv)"))
@@ -368,8 +377,6 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         trip = self._hydra_trip_file(settings)
         if trip:
             self.lineEdit_TripFile.setText(trip)
-        if settings.get("hydra_out_dir"):
-            self.lineEdit_OutDir.setText(settings.get("hydra_out_dir"))
         if settings.get("hydra_toll_policy"):
             self.lineEdit_TollPolicy.setText(settings.get("hydra_toll_policy"))
         if settings.get("hydra_segment_params"):
@@ -956,9 +963,11 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         w["info"].setText(text)
 
     def _out_dir_for_check(self):
-        """Output directory as typed (blank = scenario directory), without
-        creating it -- for display only."""
-        return (self.lineEdit_OutDir.text().strip() or self._out_dir or "").replace("\\", "/")
+        """Output subfolder as typed, without creating it -- for display only."""
+        try:
+            return self.out.out_dir()
+        except ValueError:
+            return ""
 
     def _write_resume_ctl(self, f, p, pad):
         """RESUME_FROM for engine p. Returns False (after telling the user)
@@ -1388,13 +1397,6 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         if path:
             line_edit.setText(path)
 
-    def _browse_out_dir(self):
-        settings = Config()
-        start = self.lineEdit_OutDir.text().strip() or settings.get("scenarioDir") or ""
-        path = QFileDialog.getExistingDirectory(self, "Select HyDRA output directory", start)
-        if path:
-            self.lineEdit_OutDir.setText(path)
-
     @staticmethod
     def _hydra_layer(settings, kind):
         """HyDRA's link/node layer name: the saved HyDRA pick, else the
@@ -1427,16 +1429,9 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         return saved or tsm
 
     def _resolve_out_dir(self, settings):
-        """User's output directory, defaulting to the scenario directory when
-        blank (the panel-wide convention). Created if it does not exist."""
-        out_dir = (self.lineEdit_OutDir.text().strip()
-                   or settings.get("scenarioDir") or "").replace("\\", "/")
-        if out_dir and not os.path.isdir(out_dir):
-            try:
-                os.makedirs(out_dir, exist_ok=True)
-            except OSError:
-                pass
-        return out_dir
+        """<Scenario Directory>/<Output subfolder>, created if missing; records
+        the subfolder. '' (after a warning) when it is not valid."""
+        return (self.out.commit() or "").replace("\\", "/")
 
     def populate_layer_combobox(self, combobox, geom_type):
         combobox.clear()
@@ -1485,9 +1480,14 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         settings.set("hydra_node_schedule",
                      NODE_SCHEDULES.get(self.comboBox_NodeSchedule.currentText(), "per_iter"))
         # Threads are NOT persisted here -- they come from General Configuration.
-        # Inputs / outputs (blank output dir = scenario directory at run time)
+        # Inputs / outputs: the output subfolder is validated, created and
+        # recorded (subdir_hydra); hydra_out_dir keeps the full path for tools
+        # that look for the run's outputs.
+        out_dir = self.out.commit()
+        if not out_dir:
+            return False
         settings.set("hydra_trip_file", self.lineEdit_TripFile.text())
-        settings.set("hydra_out_dir", self.lineEdit_OutDir.text().strip())
+        settings.set("hydra_out_dir", out_dir)
         settings.set("hydra_link_layer_name", self.comboBox_LinkLayer.currentText())
         settings.set("hydra_node_layer_name", self.comboBox_NodeLayer.currentText())
         # Meso / Micro
@@ -1587,7 +1587,8 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         # Save next, always: a run must use exactly what is on screen, and both
         # tab specifications are persisted along with the engine just chosen.
         # Silent, so starting a run does not require dismissing a dialog.
-        self.update_settings(notify=False, engine=engine)
+        if self.update_settings(notify=False, engine=engine) is False:
+            return False
         tsm_location = settings.get("tsm_location")
 
         link_layer = self.comboBox_LinkLayer.currentData()
@@ -1599,7 +1600,9 @@ class HydraAssignModel(QDialog, Ui_DialogHydra):
         link_path, node_path = settings.resolve_network_paths(sel_link, sel_node, assignment=True)
         trip_file = self.lineEdit_TripFile.text().strip()
         out_dir = self._resolve_out_dir(settings)
-        if not (link_path and node_path and trip_file and out_dir):
+        if not out_dir:
+            return False
+        if not (link_path and node_path and trip_file):
             QMessageBox.critical(self, "Error", "Need a Link network, Node network, and Trip list. Pick the layers here, or run Link Consolidation first (output goes to the scenario directory).")
             return False
         # One live-tail window for the whole Hydra run (no per-step black windows).

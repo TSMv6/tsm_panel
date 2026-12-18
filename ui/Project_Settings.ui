@@ -221,34 +221,14 @@
         </item>
        </layout>
       </item>
-      <item row="5" column="0">
-       <widget class="QLabel" name="label_ModelResolution">
-        <property name="text">
-         <string>Model Resolution</string>
-        </property>
-       </widget>
-      </item>
-      <item row="5" column="1">
+      <item row="5" column="0" colspan="2">
        <widget class="QLabel" name="label_Output">
         <property name="text">
          <string>Scenario Directory Location</string>
         </property>
        </widget>
       </item>
-      <item row="6" column="0">
-       <widget class="QRadioButton" name="radioButton_StdTSM">
-        <property name="text">
-         <string>Standard TSM</string>
-        </property>
-        <property name="checked">
-         <bool>true</bool>
-        </property>
-        <property name="toolTip">
-         <string>All 8,721 TSM zones (the land use aggregated to TSM_NG).</string>
-        </property>
-       </widget>
-      </item>
-      <item row="6" column="1">
+      <item row="6" column="0" colspan="2">
        <widget class="QSplitter" name="splitter_12">
         <property name="orientation">
          <enum>Qt::Horizontal</enum>
@@ -266,6 +246,33 @@
        </widget>
       </item>
       <item row="7" column="0" colspan="2">
+       <widget class="Line" name="line_resolution">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+       </widget>
+      </item>
+      <item row="8" column="0" colspan="2">
+       <widget class="QLabel" name="label_ModelResolution">
+        <property name="text">
+         <string>Model Resolution</string>
+        </property>
+       </widget>
+      </item>
+      <item row="9" column="0" colspan="2">
+       <widget class="QRadioButton" name="radioButton_StdTSM">
+        <property name="text">
+         <string>Standard TSM</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+        <property name="toolTip">
+         <string>All 8,721 TSM zones (the land use aggregated to TSM_NG).</string>
+        </property>
+       </widget>
+      </item>
+      <item row="10" column="0" colspan="2">
        <widget class="QCheckBox" name="checkBox_PopSynRPM">
         <property name="text">
          <string>PopSyn at RPM level statewide (all 26k zones)</string>
@@ -278,7 +285,7 @@
         </property>
        </widget>
       </item>
-      <item row="9" column="0" colspan="2">
+      <item row="11" column="0" colspan="2">
        <widget class="QRadioButton" name="radioButton_MSR">
         <property name="text">
          <string>MSR -- TSM zones outside + RPM zones inside the region below</string>
@@ -288,7 +295,7 @@
         </property>
        </widget>
       </item>
-      <item row="10" column="0" colspan="2">
+      <item row="12" column="0" colspan="2">
        <layout class="QGridLayout" name="gridLayout_MSR">
         <property name="leftMargin">
          <number>20</number>
@@ -331,7 +338,7 @@
         </item>
        </layout>
       </item>
-      <item row="11" column="0" colspan="2">
+      <item row="13" column="0" colspan="2">
        <layout class="QHBoxLayout" name="horizontalLayout_ZoneLanduse">
         <item>
          <widget class="QLabel" name="label_ZoneLanduse">
@@ -366,14 +373,14 @@
         </item>
        </layout>
       </item>
-      <item row="12" column="0" colspan="2">
+      <item row="14" column="0" colspan="2">
        <widget class="Line" name="line_6">
         <property name="orientation">
          <enum>Qt::Horizontal</enum>
         </property>
        </widget>
       </item>
-      <item row="13" column="0" colspan="2">
+      <item row="15" column="0" colspan="2">
        <widget class="QSplitter" name="splitter_13">
         <property name="orientation">
          <enum>Qt::Horizontal</enum>
